@@ -201,7 +201,7 @@ export async function addCards(
       if (!catalogCard) {
         throw new PerksCoreError(
           PerksErrorCode.NOT_FOUND,
-          `Unknown cardCatalogKey: ${item.cardCatalogKey}. Call list_catalog to inspect supported keys.`
+          `Unknown cardCatalogKey: ${item.cardCatalogKey}. Call list_catalog to inspect supported keys, or search_opencard to import a missing card.`
         );
       }
       const openedDate = validateOptionalDate(item.openedDate, 'openedDate') ?? null;

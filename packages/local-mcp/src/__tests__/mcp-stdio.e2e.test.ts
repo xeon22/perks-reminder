@@ -106,7 +106,7 @@ describe('Perks Reminder Local stdio MCP real child-process E2E', () => {
 
       const { tools } = await proc1.client.listTools();
       expect(tools.map((t) => t.name)).toEqual([...PERKS_TOOL_NAMES]);
-      expect(tools).toHaveLength(16);
+      expect(tools).toHaveLength(19);
       expect(tools.map((t) => t.name)).toContain('ingest_benefit_status');
       expect(tools.map((t) => t.name)).toContain('report_issue');
 
@@ -117,6 +117,7 @@ describe('Perks Reminder Local stdio MCP real child-process E2E', () => {
       expect(destructiveTools).toEqual([
         'batch_set_benefit_usage',
         'delete_card',
+        'import_card',
         'ingest_benefit_status',
         'manage_custom_benefit',
         'reconcile_statement_lines',

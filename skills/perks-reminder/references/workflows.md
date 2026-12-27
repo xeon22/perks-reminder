@@ -57,6 +57,14 @@ If MCP is unavailable in a shell, call `perks-reminder` CLI directly (`perks-rem
    - For cards-only setup, use `add_cards({ shorthand: "plat x2, csr, aspire" })` (or structured `cards[]` with `openedDate` for exact anniversary cycles).
 4. **Summarize:** Render a compact table of applied updates, `walletTotals`, and `auditId`. Ask one follow-up only for `needsDisambiguation[]` / `unresolved[]`. Run `perks-reminder push` if Local Web sync is active.
 
+### Adding a card that is not in the catalog
+
+1. `add_cards` (or `ingest_benefit_status`) reports `Unknown cardCatalogKey`, or `list_catalog` has no match.
+2. `search_opencard({ query: "<card name>", country? })`. If a hit has `alreadyInCatalog`, call `add_cards({ cards: [{ cardCatalogKey: <that key> }] })` instead.
+3. Show the user the candidate (name, issuer, country, annual fee) and get a yes.
+4. `import_card({ openCardId, addToWallet: true, openedDate? })`. Report `trackedBenefits` and how many `skipped` items were kept as notes; end with the `auditId`.
+5. To check what OpenCard recorded, call `list_imported_cards` and open each card's `sourceUrl` before suggesting any catalog change. CLI: `perks-reminder opencard search|import|list`.
+
 ## 3. Zero-Friction Multi-Source Reconciliation
 
 For statement PDFs, issuer screenshots, email receipts, or authorized read-only finance/email connectors (never ask for bank logins/tokens):

@@ -23,8 +23,8 @@ References:
 ## Tool Surface
 
 Inspect live parameter schemas via MCP `tools/list` or `perks-reminder --help`:
-- **Read:** `list_catalog`, `get_benefit_guide`, `get_wallet_summary`, `recommend_best_card`, `export_expiring_ics`.
-- **Write:** `add_cards`, `update_card`, `delete_card`, `set_benefit_usage`, `batch_set_benefit_usage`, `set_tracking_mode` (`TRACK` | `AUTO_CLAIM` | `IGNORE`), `manage_custom_benefit`, `ingest_benefit_status`, `reconcile_statement_lines`, `undo_audit_entry`.
+- **Read:** `list_catalog`, `get_benefit_guide`, `get_wallet_summary`, `recommend_best_card`, `export_expiring_ics`, `list_imported_cards`, `search_opencard` (queries the public OpenCard DB).
+- **Write:** `add_cards`, `update_card`, `delete_card`, `set_benefit_usage`, `batch_set_benefit_usage`, `set_tracking_mode` (`TRACK` | `AUTO_CLAIM` | `IGNORE`), `manage_custom_benefit`, `ingest_benefit_status`, `reconcile_statement_lines`, `undo_audit_entry`, `import_card` (adds an OpenCard DB card, optionally to the wallet).
 - **Feedback:** `report_issue` (`bug` | `missing_perk` | `wrong_benefit` | `feature_request` | `other`).
 
 ## Write Discipline & Response Rules
@@ -41,6 +41,7 @@ Inspect live parameter schemas via MCP `tools/list` or `perks-reminder --help`:
 
 - **Onboarding:** Call `get_wallet_summary` first, then batch any card/perk/statement dump into one `ingest_benefit_status` call (or `add_cards` for cards-only). See [workflows.md](references/workflows.md#2-zero-friction-onboarding-flow).
 - **"Which card should I use?" / Best card by merchant or category:** Call `recommend_best_card({ query, isForeignTransaction?, valuationMode? })` (or CLI `perks-reminder best <query>`). Lead with any `activePerkAlerts[]` (unused statement credits matching that merchant/category), then present `bestCard` (raw rate + net effective % after FTF/network rules) and top `runnerUps`.
+- **Card not in the catalog** (`Unknown cardCatalogKey`, or `list_catalog` finds nothing): call `search_opencard({ query, country? })`, show the user the match (name, issuer, fee), and only after they confirm call `import_card({ openCardId, addToWallet?, openedDate? })`. If a result has `alreadyInCatalog`, use `add_cards` with that key instead. Imported cards use `card:oc:<id>` keys; only recurring credits with one clear amount and cadence are tracked, the rest are kept as notes. Fees shown as unpublished are not zero. Amounts are in the card's currency (USD or CAD) and are never summed across currencies (`totalsByCurrency`). Use `list_imported_cards` and cite each card's `sourceUrl` (the issuer page) to verify details before proposing catalog changes.
 - **Perk updates & triggers:** Call `get_benefit_guide` before advising on enrollment/triggers or posting lag.
 - **Statements/receipts/feeds:** Extract credit rows natively (positive USD `amount`), call `reconcile_statement_lines`, report `applied[]` + `missingCredits`, ask only on `ambiguousCredits`. See [workflows.md](references/workflows.md#3-zero-friction-multi-source-reconciliation).
 - **Expiring alerts & `.ics`:** Call `get_wallet_summary({ expiringWithinDays })` and `export_expiring_ics`. See [workflows.md](references/workflows.md#4-expiring-briefs-ics-export--openclaw-heartbeat).

@@ -35,12 +35,19 @@ import {
   AgentIssueInputShape,
   reportAgentIssue,
 } from '../services/issue-service.js';
+import type { OpenCardPort } from '../opencard/types.js';
+import {
+  importOpenCardCard,
+  listImportedCards,
+  searchOpenCard,
+} from '../services/opencard-service.js';
 import { reconcileStatementLines } from '../services/reconcile-service.js';
 import { recommendBestCard } from '../services/recommend-service.js';
 import { setTrackingMode } from '../services/tracking-service.js';
 import { getWalletSummary } from '../services/wallet-summary-service.js';
 import {
   isPerksCoreError,
+  PerksCoreError,
   PerksErrorCode,
   type PerksErrorPayload,
 } from '../types/index.js';
@@ -67,6 +74,9 @@ export const PERKS_TOOL_NAMES = [
   'ingest_benefit_status',
   'recommend_best_card',
   'report_issue',
+  'search_opencard',
+  'import_card',
+  'list_imported_cards',
 ] as const;
 
 export type PerksToolName = (typeof PERKS_TOOL_NAMES)[number];
@@ -93,6 +103,8 @@ export interface RegisterPerksToolsDeps {
   onToolCall?: (event: ToolCallMetricEvent) => void | Promise<void>;
   /** Optional GitHub repository (owner/name) that report_issue links to. */
   issueRepo?: string;
+  /** OpenCard DB access for search_opencard and import_card; those tools report "not available" when absent. */
+  openCard?: OpenCardPort;
 }
 
 function okResult(payload: unknown): CallToolResult {
@@ -1191,11 +1203,86 @@ export function registerPerksTools(server: McpServer, deps: RegisterPerksToolsDe
     async (args) =>
       runTool('report_issue', async () => reportAgentIssue(args, { repo: deps.issueRepo }))
   );
+
+  // 17-19. OpenCard import
+  const requireOpenCard = (): OpenCardPort => {
+    if (!deps.openCard) {
+      throw new PerksCoreError(
+        PerksErrorCode.EXTERNAL_SERVICE_ERROR,
+        'OpenCard lookup is not available in this deployment (no OpenCard client configured).'
+      );
+    }
+    return deps.openCard;
+  };
+
+  server.registerTool(
+    'search_opencard',
+    {
+      title: 'Search OpenCard DB',
+      description:
+        'Search the public OpenCard DB (US and Canadian cards) for a card that is not in the Perks Reminder catalog, e.g. after add_cards reports an unknown cardCatalogKey. Each result says whether the card is alreadyInCatalog (use add_cards with that key) or alreadyImported. Confirm the match with the user, then call import_card. Sends only the search text to a third-party service.',
+      inputSchema: {
+        query: z.string().min(1).max(100).describe('Card name or issuer, e.g. "Amex Gold Rewards Canada".'),
+        country: z.enum(['us', 'ca']).optional().describe('Restrict results to one country.'),
+      },
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    },
+    async (args) =>
+      runTool('search_opencard', () =>
+        searchOpenCard(deps.repo, getCatalog(), requireOpenCard(), { query: args.query, country: args.country })
+      )
+  );
+
+  server.registerTool(
+    'import_card',
+    {
+      title: 'Import Card from OpenCard DB',
+      description:
+        'Import one card from OpenCard DB into the local ledger so it can be tracked like a catalog card (key card:oc:<id>). Recurring statement credits with a clear amount and cadence become tracked benefits; everything else is kept as notes. Set addToWallet to also add it to the wallet in the same undoable step. Re-importing refreshes the record only when OpenCard has newer data. Returns sourceUrl (the issuer page) so an agent can verify or backfill details. Revert with undo_audit_entry.',
+      inputSchema: {
+        openCardId: z.string().min(1).max(120).describe('OpenCard card id from search_opencard, e.g. "us-chase-sapphire-preferred".'),
+        addToWallet: z.boolean().optional().describe('Also add the card to the wallet.'),
+        openedDate: z.string().optional().describe('YYYY-MM-DD account open date (when addToWallet).'),
+        nickname: z.string().optional(),
+        playerLabel: z.string().optional().describe('Household player label (e.g. "P1").'),
+        lastFourDigits: z.string().optional(),
+        allowDiscontinued: z.boolean().optional().describe('Allow importing a discontinued card an existing cardholder still holds.'),
+        idempotencyKey: z.string().min(1).max(200).optional(),
+      },
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
+    },
+    async (args) =>
+      runTool('import_card', () =>
+        importOpenCardCard(deps.repo, getCatalog(), requireOpenCard(), {
+          openCardId: args.openCardId,
+          addToWallet: args.addToWallet,
+          openedDate: args.openedDate,
+          nickname: args.nickname,
+          playerLabel: args.playerLabel,
+          lastFourDigits: args.lastFourDigits,
+          allowDiscontinued: args.allowDiscontinued,
+          audit: makeAudit('import_card', args.idempotencyKey),
+          now: getNow(),
+        })
+      )
+  );
+
+  server.registerTool(
+    'list_imported_cards',
+    {
+      title: 'List Imported Cards',
+      description:
+        'List cards imported from OpenCard DB with provenance, tracked-benefit and note counts, and sourceUrl/openCardUrl. Use sourceUrl to verify details with the issuer before proposing catalog changes.',
+      inputSchema: {},
+      annotations: READ_ONLY_ANNOTATIONS,
+    },
+    async () => runTool('list_imported_cards', () => listImportedCards(deps.repo))
+  );
 }
 
 /**
  * Convenience helper that creates an `McpServer` configured with canonical
- * `PERKS_REMINDER_SERVER_INFO` and registers all 16 tools.
+ * `PERKS_REMINDER_SERVER_INFO` and registers all 19 tools.
  */
 export function createPerksMcpServer(deps: RegisterPerksToolsDeps): McpServer {
   const server = new McpServer(PERKS_REMINDER_SERVER_INFO);

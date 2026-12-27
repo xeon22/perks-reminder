@@ -11,7 +11,9 @@ import {
   PerksCoreError,
   PerksErrorCode,
   type CatalogIndex,
+  type OpenCardPort,
 } from '@perks-reminder/core';
+import { createOpenCardClient } from './opencard/client.js';
 import { getCatalogCachePath, loadCatalog } from './catalog/catalog-loader.js';
 import { resolveLedgerPath } from './storage/config.js';
 import { JsonLedgerRepository } from './storage/json-ledger-repository.js';
@@ -26,6 +28,8 @@ export interface StartStdioMcpServerOptions {
   now?: () => Date;
   clientName?: string;
   fetchImpl?: typeof fetch;
+  /** Injected OpenCard client (tests); defaults to the live OpenCard DB API. */
+  openCard?: OpenCardPort;
   stdin?: Readable;
   stdout?: Writable;
 }
@@ -102,6 +106,9 @@ export async function startStdioMcpServer(
     actor: 'agent',
     clientName: options.clientName ?? 'perks-reminder-local-mcp',
     issueRepo: options.env?.PERKS_ISSUE_REPO?.trim() || undefined,
+    openCard:
+      options.openCard ??
+      createOpenCardClient({ env: options.env, ...(options.fetchImpl ? { fetch: options.fetchImpl } : {}) }),
   });
 
   const transport = new StdioServerTransport(options.stdin, options.stdout);

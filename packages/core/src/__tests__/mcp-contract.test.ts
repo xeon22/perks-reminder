@@ -82,7 +82,7 @@ describe('@perks-reminder/core 14-tool MCP contract', () => {
 
       const { tools } = await harness.client.listTools();
       expect(tools.map((t) => t.name)).toEqual([...PERKS_TOOL_NAMES]);
-      expect(tools).toHaveLength(16);
+      expect(tools).toHaveLength(19);
       for (const tool of tools) {
         expect(tool.inputSchema.properties).not.toHaveProperty('expectedRevision');
         expect(tool.inputSchema.properties).not.toHaveProperty('force');
@@ -109,12 +109,32 @@ describe('@perks-reminder/core 14-tool MCP contract', () => {
         ingest_benefit_status: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
         recommend_best_card: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         report_issue: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+        search_opencard: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+        import_card: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
+        list_imported_cards: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       };
 
       expect(Object.keys(expectedAnnotations).sort()).toEqual([...PERKS_TOOL_NAMES].sort());
       for (const [name, expected] of Object.entries(expectedAnnotations)) {
         expect(byName.get(name)).toMatchObject(expected);
       }
+    } finally {
+      await harness.close();
+    }
+  });
+
+  it('reports a clear error from search_opencard and import_card when no OpenCard client is configured, and still lists imported cards', async () => {
+    const harness = await createConnectedMcpHarness();
+    try {
+      const search = await harness.callTool('search_opencard', { query: 'sapphire' });
+      expect(search.isError).toBe(true);
+      expect(search.data.error.message).toMatch(/OpenCard.*not available/i);
+      const imported = await harness.callTool('import_card', { openCardId: 'us-example' });
+      expect(imported.isError).toBe(true);
+      expect(imported.data.error.message).toMatch(/OpenCard.*not available/i);
+      const listed = await harness.callTool('list_imported_cards', {});
+      expect(listed.isError).toBe(false);
+      expect(listed.data.cards).toEqual([]);
     } finally {
       await harness.close();
     }
@@ -610,7 +630,7 @@ describe('@perks-reminder/core 14-tool MCP contract', () => {
     const harness = await createConnectedMcpHarness('2026-12-05T12:00:00.000Z');
     try {
       const { tools } = await harness.client.listTools();
-      expect(tools).toHaveLength(16);
+      expect(tools).toHaveLength(19);
 
       const forbiddenKeys = new Set([
         'anyOf',

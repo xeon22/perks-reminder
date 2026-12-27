@@ -83,6 +83,8 @@ export interface ImportOpenCardResult {
   trackedBenefits: TrackedBenefitSummary[];
   skipped: SkippedBenefit[];
   walletCard?: CardRecord;
+  /** Undo handle for the whole import (and wallet add); null when nothing changed. */
+  auditId: string | null;
   revision: number;
 }
 
@@ -225,6 +227,7 @@ export async function importOpenCardCard(
     })),
     skipped,
     ...(walletCard ? { walletCard } : {}),
+    auditId: batch.auditId,
     revision: batch.revision,
   };
 }

@@ -26,7 +26,11 @@ import {
   SPEND_CATEGORIES,
   undoOrListAuditEntries,
   getWalletSummary,
+  importOpenCardCard,
+  listImportedCards,
+  searchOpenCard,
   type CatalogIndex,
+  type OpenCardPort,
   type ImportLedgerMode,
   type IngestBenefitStatusResult,
   type SpendCategory,
@@ -45,6 +49,7 @@ import {
 } from './storage/config.js';
 import { JsonLedgerRepository } from './storage/json-ledger-repository.js';
 import { openUrlInBrowser } from './browser.js';
+import { createOpenCardClient } from './opencard/client.js';
 import { maybePrintUpdateNotice, PACKAGE_NAME, runUpdate, type CommandRunner } from './update.js';
 
 export interface CliRuntimeOptions {
@@ -60,6 +65,8 @@ export interface CliRuntimeOptions {
   isTTY?: boolean;
   stderrIsTTY?: boolean;
   openBrowser?: (url: string) => boolean | void;
+  /** Injected OpenCard client (tests); defaults to the live OpenCard DB API. */
+  openCard?: OpenCardPort;
   sleep?: (ms: number) => Promise<void>;
   readStdinBuffer?: () => Promise<Buffer>;
   writeStdout?: (text: string) => void;
@@ -95,6 +102,7 @@ const VALUE_FLAGS = new Set([
   '--card-slug',
   '--benefit-id',
   '--context',
+  '--country',
 ]);
 
 const BOOLEAN_FLAGS = new Set([
@@ -116,6 +124,8 @@ const BOOLEAN_FLAGS = new Set([
   '--cashback',
   '--points',
   '--catalog-gaps',
+  '--add',
+  '--allow-discontinued',
 ]);
 
 interface ParsedArgs {
@@ -267,6 +277,12 @@ function formatUsd(amount: number): string {
   return `${sign}$${Number.isInteger(abs) ? abs : abs.toFixed(2)}`;
 }
 
+function formatCadTotals(cad: { claimed: number; remaining: number; annualFees: number; netRoi: number }): string {
+  if (cad.claimed === 0 && cad.remaining === 0 && cad.annualFees === 0) return '';
+  const fmt = (n: number) => `${formatUsd(n)}`.replace('$', 'CA$');
+  return ` | CAD: Claimed ${fmt(cad.claimed)}, Remaining ${fmt(cad.remaining)}, Annual Fees ${fmt(cad.annualFees)}, Net ROI ${fmt(cad.netRoi)}`;
+}
+
 function formatHelpText(): string {
   return [
     `Perks Reminder Local CLI & stdio MCP server (v${PERKS_REMINDER_VERSION})`,
@@ -276,7 +292,7 @@ function formatHelpText(): string {
     '  perks-reminder <command> [options]',
     '',
     'Commands:',
-    '  mcp [--ledger <path>]                                  Start stdio MCP server (16 tools)',
+    '  mcp [--ledger <path>]                                  Start stdio MCP server (19 tools)',
     '  best <query...> [--foreign] [--cashback] [--player P]  Recommend best wallet card + active perk alerts',
     '       [--category <cat>] [--limit N] [--catalog-gaps] [--json]',
     '  status [--expiring-days N|--expiring N] [--player P]   Show open perks, ROI, and expiring queue',
@@ -297,6 +313,10 @@ function formatHelpText(): string {
     '  import <file|-> [--mode merge|replace] [--json]        Import ledger.json v2.0 (default: merge)',
     '  ics [--days N|--horizon N] [--player P] [--out <file>] Generate expiring credits RFC 5545 .ics',
     '  catalog refresh [--url <url>] [--json]                 Refresh cached catalog via ETag',
+    '  opencard search <query...> [--country us|ca] [--json]   Find a card in OpenCard DB that is not in the catalog',
+    '  opencard import <openCardId> [--add] [--opened YYYY-MM-DD] [--nickname N] [--last4 D] [--player P]',
+    '                  [--allow-discontinued] [--json]         Import it (and optionally add it to your wallet)',
+    '  opencard list [--json]                                  List imported cards with their source URLs',
     '  report-issue --category <cat> --title <t>              Prepare a prefilled GitHub issue link (nothing is sent)',
     '               --description <d> [--card-slug S] [--benefit-id B] [--context C] [--no-open] [--json]',
     '  config [show | set-ledger <path> | clear-ledger]       Show or update persistent ledger path config',
@@ -743,7 +763,7 @@ export async function runCli(
         );
       } else {
         const lines: string[] = [
-          `Perks Reminder Wallet (rev ${summary.revision}) — Claimed: ${formatUsd(summary.totals.claimedUsd)} | Remaining: ${formatUsd(summary.totals.remainingUsd)} | Annual Fees: ${formatUsd(summary.totals.annualFeesUsd)} | Net ROI: ${formatUsd(summary.totals.netRoiUsd)}`,
+          `Perks Reminder Wallet (rev ${summary.revision}) — Claimed: ${formatUsd(summary.totals.claimedUsd)} | Remaining: ${formatUsd(summary.totals.remainingUsd)} | Annual Fees: ${formatUsd(summary.totals.annualFeesUsd)} | Net ROI: ${formatUsd(summary.totals.netRoiUsd)}${formatCadTotals(summary.totalsByCurrency.CAD)}`,
           `Cards (${summary.cards.length}): ${summary.cards
             .map((c) => {
               const showDigits =
@@ -1410,6 +1430,102 @@ export async function runCli(
         writeStdout(`${lines.join('\n')}\n`);
       }
       return 0;
+    }
+
+    if (command === 'opencard') {
+      const sub = parsed.positionals[1];
+      const port =
+        runtime.openCard ?? createOpenCardClient({ env, ...(runtime.fetchImpl ? { fetch: runtime.fetchImpl } : {}) });
+
+      if (sub === 'search') {
+        const query = parsed.positionals.slice(2).join(' ').trim();
+        const country = parsed.values.get('--country');
+        if (!query || (country !== undefined && country !== 'us' && country !== 'ca')) {
+          throw new PerksCoreError(
+            PerksErrorCode.VALIDATION_ERROR,
+            'Usage: perks-reminder opencard search <query...> [--country us|ca] [--json]'
+          );
+        }
+        const result = await searchOpenCard(repo, catalog, port, {
+          query,
+          ...(country ? { country: country as 'us' | 'ca' } : {}),
+        });
+        if (jsonMode) {
+          writeStdout(`${JSON.stringify(result, null, 2)}\n`);
+        } else if (result.results.length === 0) {
+          writeStdout('No matching US or Canadian cards found in OpenCard DB.\n');
+        } else {
+          const lines = result.results.map((hit) => {
+            const fee = hit.annualFee === null ? 'fee not published' : `fee ${hit.annualFee}`;
+            const flag = hit.alreadyInCatalog
+              ? `  [in catalog: ${hit.alreadyInCatalog}; use "perks-reminder add"]`
+              : hit.alreadyImported
+                ? '  [already imported]'
+                : '';
+            return `${hit.id}  ${hit.name} (${hit.issuer}, ${hit.country.toUpperCase()}, ${hit.status}, ${fee})${flag}`;
+          });
+          writeStdout(`${lines.join('\n')}\nImport with: perks-reminder opencard import <id> [--add]\n`);
+        }
+        return 0;
+      }
+
+      if (sub === 'import') {
+        const openCardId = parsed.positionals[2];
+        if (!openCardId) {
+          throw new PerksCoreError(
+            PerksErrorCode.VALIDATION_ERROR,
+            'Usage: perks-reminder opencard import <openCardId> [--add] [--opened YYYY-MM-DD] [--nickname N] [--last4 D] [--player P] [--allow-discontinued] [--json]'
+          );
+        }
+        const result = await importOpenCardCard(repo, catalog, port, {
+          openCardId,
+          addToWallet: parsed.booleans.has('--add'),
+          openedDate: parsed.values.get('--opened'),
+          nickname: parsed.values.get('--nickname'),
+          playerLabel: parsed.values.get('--player'),
+          lastFourDigits: parsed.values.get('--last4') ?? parsed.values.get('--last5'),
+          allowDiscontinued: parsed.booleans.has('--allow-discontinued'),
+          audit: { actor: 'human', toolName: 'import_card' },
+          now: getNow(),
+        });
+        if (jsonMode) {
+          writeStdout(`${JSON.stringify(result, null, 2)}\n`);
+        } else {
+          const lines = [
+            `${result.change === 'created' ? 'Imported' : result.change === 'updated' ? 'Updated' : 'Already up to date:'} ${result.card.name} (${result.card.cardCatalogKey}).`,
+            `Tracked benefits: ${result.trackedBenefits.length}; kept as notes: ${result.card.notes.length}.`,
+            result.card.sourceUrl ? `Issuer page: ${result.card.sourceUrl}` : 'No issuer page published.',
+            result.walletCard ? `Added to your wallet (${result.walletCard.id}).` : 'Not added to your wallet; add it with: perks-reminder add ' + result.card.cardCatalogKey,
+          ];
+          if (result.auditId) lines.push(`Undo with: perks-reminder undo ${result.auditId}`);
+          writeStdout(`${lines.join('\n')}\n`);
+        }
+        return 0;
+      }
+
+      if (sub === 'list') {
+        const result = await listImportedCards(repo);
+        if (jsonMode) {
+          writeStdout(`${JSON.stringify(result, null, 2)}\n`);
+        } else if (result.cards.length === 0) {
+          writeStdout('No imported cards yet. Try: perks-reminder opencard search <name>\n');
+        } else {
+          writeStdout(
+            `${result.cards
+              .map(
+                (card) =>
+                  `${card.cardCatalogKey}  ${card.name} (${card.issuer}, ${card.currency}) — ${card.trackedCount} tracked, ${card.skippedCount} notes\n  source: ${card.sourceUrl ?? 'none'}\n  opencard: ${card.openCardUrl}`
+              )
+              .join('\n')}\n`
+          );
+        }
+        return 0;
+      }
+
+      throw new PerksCoreError(
+        PerksErrorCode.VALIDATION_ERROR,
+        'Usage: perks-reminder opencard <search|import|list> ... (run "perks-reminder --help")'
+      );
     }
 
     if (command === 'report-issue') {
