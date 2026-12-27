@@ -10,3 +10,4 @@ export * from './mcp-stdio.js';
 export * from './update.js';
 export * from './cli-runner.js';
 export * from './browser.js';
+export * from './opencard/client.js';

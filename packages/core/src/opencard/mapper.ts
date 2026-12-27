@@ -177,6 +177,10 @@ export function parseCreditBenefit(
   };
 }
 
+function isDefaultPlaceholder(url: string | null | undefined): boolean {
+  return typeof url === 'string' && /\/v1\/assets\/default-card\./.test(url);
+}
+
 function httpsOrNull(value: string | null | undefined): string | null {
   if (!value) return null;
   const parsed = HttpsUrlSchema.safeParse(value.trim());
@@ -264,7 +268,9 @@ export function mapOpenCardToImportedCard(
     ...(src.network ? { network: src.network } : {}),
     ...(src.type ? { type: src.type } : {}),
     ...(src.segment ? { segment: src.segment } : {}),
-    ...(httpsOrNull(src.image?.url) ? { imageUrl: httpsOrNull(src.image?.url) as string } : {}),
+    ...(!isDefaultPlaceholder(src.image?.url) && httpsOrNull(src.image?.url)
+      ? { imageUrl: httpsOrNull(src.image?.url) as string }
+      : {}),
     ...(summarizeRewards(src.rewards) ? { rewardsSummary: summarizeRewards(src.rewards) } : {}),
     benefits,
     notes,

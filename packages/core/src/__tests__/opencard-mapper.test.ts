@@ -104,6 +104,12 @@ describe('mapOpenCardToImportedCard', () => {
     expect(card.sources).toEqual(['https://ok.example.com/terms']);
   });
 
+  it('does not store the OpenCard generic placeholder as card art', () => {
+    const raw = fixture('us-chase-sapphire-preferred');
+    raw.image = { url: 'https://opencard.example.workers.dev/v1/assets/default-card.webp', attribution: 'placeholder' };
+    expect(mapOpenCardToImportedCard(raw, ctx).card.imageUrl).toBeUndefined();
+  });
+
   it('keeps hostile markup in names as inert text for the UI to escape', () => {
     const raw = fixture('us-chase-sapphire-preferred');
     raw.name = '<img src=x onerror=alert(1)> Card';
