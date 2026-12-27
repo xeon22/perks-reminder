@@ -48,6 +48,10 @@ export interface StaticPredefinedCard extends CatalogLifecycleMetadata<CatalogCa
   name: string;
   issuer: string;
   annualFee: number;
+  /** ISO currency of every amount on this card. Curated cards omit it and are USD. */
+  currency?: 'USD' | 'CAD';
+  /** `false` when the issuer publishes no fixed fee (annualFee is then a placeholder 0). */
+  annualFeeKnown?: boolean;
   imageUrl: string | null;
   benefits: readonly StaticPredefinedBenefit[];
   earnProfile?: CardEarnProfile;

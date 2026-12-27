@@ -44,6 +44,22 @@ export interface GetWalletSummaryInput {
   now?: Date;
 }
 
+export type WalletCurrency = 'USD' | 'CAD';
+
+export interface WalletCurrencyTotals {
+  claimed: number;
+  remaining: number;
+  annualFees: number;
+  netRoi: number;
+}
+
+function emptyCurrencyTotals(): Record<WalletCurrency, WalletCurrencyTotals> {
+  return {
+    USD: { claimed: 0, remaining: 0, annualFees: 0, netRoi: 0 },
+    CAD: { claimed: 0, remaining: 0, annualFees: 0, netRoi: 0 },
+  };
+}
+
 export interface WalletSummaryCard {
   id: string;
   cardCatalogKey: string;
@@ -56,6 +72,9 @@ export interface WalletSummaryCard {
   openedDate: string | null;
   lifecycleStatus: CardLifecycleStatus;
   annualFeeAmount: number;
+  /** False when the issuer publishes no fixed fee; the amount is then not part of any fee total. */
+  annualFeeKnown: boolean;
+  currency: WalletCurrency;
   annualFeeDueDate: string | null;
   needsOpenedDate: boolean;
   bilt?: ReturnType<typeof biltEligibility> & {
@@ -132,6 +151,8 @@ export interface WalletSummaryResult {
     annualFeesUsd: number;
     netRoiUsd: number;
   };
+  /** Per-currency totals; the `*Usd` fields above cover USD cards only. USD and CAD are never summed. */
+  totalsByCurrency: Record<WalletCurrency, WalletCurrencyTotals>;
   players: HouseholdPlayerSummary;
   cards: WalletSummaryCard[];
   benefitStatuses: WalletSummaryBenefitStatus[];
@@ -230,6 +251,7 @@ export async function getWalletSummary(
         annualFeesUsd: 0,
         netRoiUsd: 0,
       },
+      totalsByCurrency: emptyCurrencyTotals(),
       players: summarizeHouseholdPlayers([]),
       cards: [],
       benefitStatuses: [],
@@ -273,7 +295,7 @@ export async function getWalletSummary(
   const yearStartMs = Date.UTC(currentYear, 0, 1, 0, 0, 0, 0);
   const yearEndMs = Date.UTC(currentYear, 11, 31, 23, 59, 59, 999);
   const activeItems: WalletSummaryBenefitStatus[] = [];
-  const ytdClaimedByKey = new Map<string, number>();
+  const ytdClaimedByKey = new Map<string, { value: number; cardId: string | null }>();
 
   for (const status of state.benefitStatuses) {
     const startMs = Date.parse(status.cycleStartDate);
@@ -441,9 +463,9 @@ export async function getWalletSummary(
         );
         if (ytdValue > 0) {
           const ytdKey = `${status.creditCardId ?? 'standalone'}|${status.benefitCatalogKey ?? status.customBenefitId}|${status.cycleStartDate.slice(0, 10)}|${status.occurrenceIndex}`;
-          const prev = ytdClaimedByKey.get(ytdKey) ?? 0;
+          const prev = ytdClaimedByKey.get(ytdKey)?.value ?? 0;
           if (ytdValue > prev) {
-            ytdClaimedByKey.set(ytdKey, ytdValue);
+            ytdClaimedByKey.set(ytdKey, { value: ytdValue, cardId: status.creditCardId ?? null });
           }
         }
       }
@@ -506,26 +528,31 @@ export async function getWalletSummary(
     });
   }
 
-  let claimedUsd = 0;
+  const currencyOfCard = (cardId: string | null | undefined): WalletCurrency => {
+    const card = cardId ? cardById.get(cardId) : null;
+    return (card ? catalog.getCardByKey(card.cardCatalogKey)?.currency : undefined) ?? 'USD';
+  };
+  const byCurrency = emptyCurrencyTotals();
+
   for (const claimed of ytdClaimedByKey.values()) {
-    claimedUsd += claimed;
+    byCurrency[currencyOfCard(claimed.cardId)].claimed += claimed.value;
   }
-  let remainingUsd = 0;
   for (const item of activeItems) {
     const ownerCard = item.creditCardId ? cardById.get(item.creditCardId) : null;
     if (ownerCard && ownerCard.lifecycleStatus !== CardLifecycleStatus.ACTIVE) continue;
     if (item.trackingMode === 'IGNORE') continue;
     if (!item.isCompleted && !item.isNotUsable) {
-      remainingUsd += item.remainingAmount;
+      byCurrency[currencyOfCard(item.creditCardId)].remaining += item.remainingAmount;
     }
   }
 
-  let annualFeesUsd = 0;
   const summaryCards: WalletSummaryCard[] = scopedCards.map((card) => {
     const catalogCard = catalog.getCardByKey(card.cardCatalogKey);
     const annualFeeAmount = card.annualFeeAmount ?? catalogCard?.annualFee ?? 0;
-    if (card.lifecycleStatus === CardLifecycleStatus.ACTIVE) {
-      annualFeesUsd += annualFeeAmount;
+    const currency: WalletCurrency = catalogCard?.currency ?? 'USD';
+    const annualFeeKnown = catalogCard?.annualFeeKnown !== false || annualFeeAmount > 0;
+    if (card.lifecycleStatus === CardLifecycleStatus.ACTIVE && annualFeeKnown) {
+      byCurrency[currency].annualFees += annualFeeAmount;
     }
     const pendingCash = card.cardCatalogKey === 'card:bilt-palladium' && !card.openedDate
       ? state.benefitStatuses.find(s => s.creditCardId === card.id && s.benefitCatalogKey === BILT_OLD_CASH) : undefined;
@@ -554,6 +581,8 @@ export async function getWalletSummary(
       openedDate: card.openedDate,
       lifecycleStatus: card.lifecycleStatus,
       annualFeeAmount,
+      annualFeeKnown,
+      currency,
       annualFeeDueDate: card.annualFeeDueDate,
       needsOpenedDate,
       ...(isBiltCard(card.cardCatalogKey) ? { bilt: {
@@ -634,9 +663,16 @@ export async function getWalletSummary(
         a.description.localeCompare(b.description)
     );
 
-  claimedUsd = roundUsd(claimedUsd);
-  remainingUsd = roundUsd(remainingUsd);
-  annualFeesUsd = roundUsd(annualFeesUsd);
+  for (const currency of ['USD', 'CAD'] as const) {
+    const totals = byCurrency[currency];
+    totals.claimed = roundUsd(totals.claimed);
+    totals.remaining = roundUsd(totals.remaining);
+    totals.annualFees = roundUsd(totals.annualFees);
+    totals.netRoi = roundUsd(totals.claimed - totals.annualFees);
+  }
+  const claimedUsd = byCurrency.USD.claimed;
+  const remainingUsd = byCurrency.USD.remaining;
+  const annualFeesUsd = byCurrency.USD.annualFees;
 
   return {
     revision: state.revision,
@@ -646,8 +682,9 @@ export async function getWalletSummary(
       claimedUsd,
       remainingUsd,
       annualFeesUsd,
-      netRoiUsd: roundUsd(claimedUsd - annualFeesUsd),
+      netRoiUsd: byCurrency.USD.netRoi,
     },
+    totalsByCurrency: byCurrency,
     players: summarizeHouseholdPlayers(
       enrichedCards.filter((c) => c.lifecycleStatus === CardLifecycleStatus.ACTIVE)
     ),

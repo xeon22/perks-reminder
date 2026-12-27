@@ -107,6 +107,8 @@ export function importedCardToStaticCard(card: ImportedCardRecord): StaticPredef
     name: card.name,
     issuer: card.issuer,
     annualFee: card.annualFee ?? 0,
+    currency: card.currency,
+    annualFeeKnown: card.annualFee !== null,
     imageUrl: card.imageUrl ?? null,
     benefits: card.benefits.map((benefit) => toStaticBenefit(card, benefit)),
     ...(card.sourceUrl ? { issuerSourceUrl: card.sourceUrl } : {}),
