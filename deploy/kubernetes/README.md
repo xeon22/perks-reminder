@@ -23,6 +23,17 @@ bash scripts/check-container.sh        # smoke test: non-root, read-only rootfs,
 # e.g. kind load docker-image perks-reminder:0.6.0   /   minikube image load perks-reminder:0.6.0
 ```
 
+## Pull secret
+
+The ghcr package is private, so the Deployment references an image pull secret named `ghcr-pull` in its own namespace. Create it once (never commit it) with a classic GitHub token that has only the `read:packages` scope:
+
+```bash
+kubectl create secret docker-registry ghcr-pull -n <namespace> \
+  --docker-server=ghcr.io --docker-username=<github-user> --docker-password=<token>
+```
+
+The Pod stays in `ImagePullBackOff` until this secret exists. Under Flux, manage it with SOPS or your usual secret mechanism instead of creating it by hand.
+
 ## Deploy
 
 1. Edit `deployment.yaml`: set `PERKS_UI_ALLOWED_HOSTS` and the `image`.

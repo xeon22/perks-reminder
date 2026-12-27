@@ -22,6 +22,8 @@ spec:
         app.kubernetes.io/name: perks-reminder
     spec:
       automountServiceAccountToken: false
+      imagePullSecrets:
+        - name: ghcr-pull   # see deploy/kubernetes/README.md "Pull secret"; the ghcr package is private
       securityContext:
         runAsNonRoot: true
         runAsUser: 1000
