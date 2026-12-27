@@ -126,6 +126,22 @@ describe('perks-reminder CLI commands (status, add, use, reconcile CSV/PDF/stdin
     expect(help.stdout).toContain('config [show | set-ledger <path> | clear-ledger]');
   });
 
+  it('auth, pull and push commands are no longer available', async () => {
+    for (const argv of [['auth', 'status'], ['pull'], ['push']]) {
+      const res = await execCli(argv);
+      expect(res.code).not.toBe(0);
+      expect(res.stderr).toMatch(/unknown command/i);
+    }
+  });
+
+  it('help text has no auth or sync commands', async () => {
+    const help = await execCli(['--help']);
+    expect(help.stdout).not.toContain('auth login');
+    expect(help.stdout).not.toMatch(/\bpull\b/);
+    expect(help.stdout).not.toMatch(/\bpush\b/);
+    expect(help.stdout).not.toContain('/api/ledger');
+  });
+
   it('manages persistent config set-ledger / show / clear-ledger', async () => {
     const customLedger = path.join(tmpDir, 'vault', 'my-ledger.json');
 

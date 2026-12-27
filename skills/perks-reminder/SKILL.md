@@ -17,7 +17,7 @@ References:
 
 ## Modes
 
-- **Local:** Stdio MCP (`perks-reminder mcp`) or CLI (`perks-reminder ... --json`) backed by `~/.perks-reminder/ledger.json` (`--ledger` / `PERKS_REMINDER_LEDGER`), with optional Web sync (`auth login`, `pull`, `push`).
+- **Local:** Stdio MCP (`perks-reminder mcp`) or CLI (`perks-reminder ... --json`) backed by `~/.perks-reminder/ledger.json` (`--ledger` / `PERKS_REMINDER_LEDGER`).
 - **Web (Remote MCP):** Streamable HTTP at `https://www.perks-reminder.com/mcp` (OAuth 2.1 PKCE) or OpenAPI REST fallback (`/openapi.json` + PAT), live-synced with Web UI, Audit Log, and reminders.
 
 ## Tool Surface
@@ -44,5 +44,4 @@ Inspect live parameter schemas via MCP `tools/list` or `perks-reminder --help`:
 - **Perk updates & triggers:** Call `get_benefit_guide` before advising on enrollment/triggers or posting lag.
 - **Statements/receipts/feeds:** Extract credit rows natively (positive USD `amount`), call `reconcile_statement_lines`, report `applied[]` + `missingCredits`, ask only on `ambiguousCredits`. See [workflows.md](references/workflows.md#3-zero-friction-multi-source-reconciliation).
 - **Expiring alerts & `.ics`:** Call `get_wallet_summary({ expiringWithinDays })` and `export_expiring_ics`. See [workflows.md](references/workflows.md#4-expiring-briefs-ics-export--openclaw-heartbeat).
-- **Local <-> Web sync:** `perks-reminder auth login`, `pull`, `push` (or `/settings/data`). See [workflows.md](references/workflows.md#5-local---web-lossless-ledgerjson-v20-sync--migration).
 - **Reporting bugs, missing/wrong perks, or feature requests:** Confirm the draft with the user first, then call `report_issue({ category, title, description, cardSlug?, benefitId?, sourceContext? })` (or CLI `perks-reminder report-issue ...` / REST `POST /api/agent/issues` when connected to Web) with zero PII, card numbers, or secrets, and share the returned `issueId`.

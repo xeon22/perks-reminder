@@ -3,8 +3,6 @@
 // Copyright (C) 2026 lifan-builds and contributors. Perks Reminder; Section 7 attribution terms in ATTRIBUTION.md.
 
 import fs from 'node:fs';
-import http from 'node:http';
-import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { PassThrough } from 'node:stream';
@@ -13,13 +11,9 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
 import type { JSONRPCMessage } from '@modelcontextprotocol/sdk/types.js';
 import {
-  addCards,
   buildCatalogSnapshotJson,
-  createEmptyLedgerDocumentV2,
   getDefaultCatalogIndex,
-  InMemoryLedgerRepository,
   setBenefitUsage,
-  type LedgerDocumentV2,
 } from '@perks-reminder/core';
 import {
   compareCatalogVersions,
@@ -30,7 +24,6 @@ import {
 import { runCli } from '../cli-runner.js';
 import { startStdioMcpServer } from '../mcp-stdio.js';
 import { extractTextFromPdfBuffer } from '../pdf-text.js';
-import { writeStoredCredentials } from '../storage/credentials.js';
 
 function createDuplexClientTransport() {
   const clientToServer = new PassThrough();
@@ -185,7 +178,7 @@ describe('Wave 1 local-mcp regressions (Audit 3 H6, M4, M5, M7)', () => {
     }
   });
 
-  it('Audit 3 M5: supports --nickname on add shorthand, prints (1/2) occurrence slots, supports --occurrence, and defaults pull safely to merge', async () => {
+  it('Audit 3 M5: supports --nickname on add shorthand, prints (1/2) occurrence slots, supports --occurrence, and keeps local claims intact', async () => {
     const ledgerPath = path.join(tmpDir, 'cli-ledger.json');
     const homeDir = path.join(tmpDir, 'home');
     fs.mkdirSync(homeDir, { recursive: true });
@@ -241,57 +234,9 @@ describe('Wave 1 local-mcp regressions (Audit 3 H6, M4, M5, M7)', () => {
     expect(useSecondSlot.code).toBe(0);
     expect(JSON.parse(useSecondSlot.stdout).benefitStatus.occurrenceIndex).toBe(1);
 
-    // pull without --mode defaults to merge and preserves local $250 progress!
-    const catalog = getDefaultCatalogIndex();
-    const emptyRemoteRepo = new InMemoryLedgerRepository({
-      initialDocument: createEmptyLedgerDocumentV2({ now: fixedNow, catalogVersion: catalog.version }),
-      catalog,
-      now: () => fixedNow,
-    });
-    await addCards(emptyRemoteRepo, catalog, { shorthand: 'gold', now: fixedNow });
-    const remoteDoc: LedgerDocumentV2 = await emptyRemoteRepo.exportLedgerV2();
-
-    const server = http.createServer((req, res) => {
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify(remoteDoc));
-    });
-    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-    const port = (server.address() as AddressInfo).port;
-    const webUrl = `http://127.0.0.1:${port}`;
-
-    writeStoredCredentials(
-      {
-        webUrl,
-        token: 'pr_pat_test_secret_value_123456',
-        tokenPrefix: 'pr_pat_test_',
-        email: 'user@example.com',
-        name: 'User',
-        createdAt: fixedNow.toISOString(),
-      },
-      { env: {}, homeDir }
-    );
-
-    try {
-      let stdout = '';
-      const code = await runCli(['pull', '--ledger', ledgerPath, '--json'], {
-        env: {},
-        homeDir,
-        cacheDir: path.join(homeDir, '.perks-reminder'),
-        cwd: tmpDir,
-        now: () => fixedNow,
-        writeStdout: (c) => { stdout += c; },
-      });
-      expect(code).toBe(0);
-      expect(JSON.parse(stdout).mode).toBe('merge');
-
-      // Local $250 CSR The Edit claim MUST remain intact while remote Gold card merged in!
-      const afterStatus = await run(['status', '--ledger', ledgerPath, '--json']);
-      const parsedAfter = JSON.parse(afterStatus.stdout);
-      expect(parsedAfter.totals.claimedUsd).toBe(250);
-      expect(parsedAfter.cards.some((c: { name: string }) => c.name === 'American Express Gold Card')).toBe(true);
-    } finally {
-      await new Promise<void>((resolve) => server.close(() => resolve()));
-    }
+    // Local $250 CSR The Edit claim stays intact after the occurrence-slot updates.
+    const afterStatus = await run(['status', '--ledger', ledgerPath, '--json']);
+    expect(JSON.parse(afterStatus.stdout).totals.claimedUsd).toBe(250);
   });
 
   it('Audit 3 M7: extracts text from PDF FlateDecode streams using PNG Predictor 12 and dictionaries exceeding 1 KB', () => {

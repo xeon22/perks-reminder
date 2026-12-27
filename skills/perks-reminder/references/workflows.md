@@ -32,9 +32,6 @@ If MCP is unavailable in a shell, call `perks-reminder` CLI directly (`perks-rem
 1. **Verify tools:** Cloud agents use Remote MCP above (skip Step 2). Local agents verify MCP tools or `perks-reminder` CLI (`npx -y perks-reminder`).
 2. **Choose storage (Local only — never ask for passwords in chat):**
    - **Local-only:** Private `~/.perks-reminder/ledger.json`.
-   - **Existing Web account:** `perks-reminder auth login` (approve in browser at `/auth/cli`), then `perks-reminder pull` (merge default preserves local-only cards; replace mirrors Web).
-   - **New Web account:** `perks-reminder auth login` (create account in browser), ingest cards, then `perks-reminder push`.
-   - Status/revoke: `perks-reminder auth status` / `auth logout`.
 3. **Inspect, then batch in ONE `ingest_benefit_status` call:**
    - Call `get_wallet_summary` first. If populated, report claimed/remaining USD, net ROI, and nearest safe-by dates.
    - If empty (or given notes/spreadsheets/screenshots/statements), send one idempotent `ingest_benefit_status` payload:
@@ -91,6 +88,5 @@ Call `get_wallet_summary(expiringWithinDays=7)` (or `perks-reminder status --exp
 
 ## 5. Local <-> Web Lossless `ledger.json` v2.0 Sync & Migration
 
-- **CLI sync (recommended):** `perks-reminder auth login`, then `pull` / `push` (merge default; replace mirrors exactly).
-- **Manual file sync:** `perks-reminder export` -> Web `/settings/data` (`POST /api/ledger/import`), or Web `/settings/data` (`GET /api/ledger/export`) -> `perks-reminder import ledger.json`.
+- **File export/import:** `perks-reminder export` writes a lossless ledger.json v2.0; `perks-reminder import ledger.json` merges or replaces. Hosted sync (`auth`, `pull`, `push`) was removed in 0.6.0.
 - **Catalog:** `perks-reminder catalog refresh` (ETag refresh from `https://www.perks-reminder.com/catalog.json`).

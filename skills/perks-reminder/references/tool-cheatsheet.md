@@ -28,6 +28,6 @@ Live schemas and CLI flags come from MCP `tools/list` and `perks-reminder --help
 
 ## Local CLI & `ledger.json` v2.0
 
-Run `perks-reminder --help` for flags (`best`, `status`, `add`, `use`, `ingest`, `reconcile`, `undo`, `auth login|status|logout`, `pull`, `push`, `export`, `import`, `ics`, `mcp`, `catalog refresh`, `report-issue`). Default ledger: `~/.perks-reminder/ledger.json` (`PERKS_REMINDER_LEDGER`).
+Run `perks-reminder --help` for flags (`best`, `status`, `add`, `use`, `ingest`, `reconcile`, `undo`, `export`, `import`, `ics`, `mcp`, `catalog refresh`, `report-issue`). Default ledger: `~/.perks-reminder/ledger.json` (`PERKS_REMINDER_LEDGER`).
 
 `ledger.json` v2.0 (shared with Web `/api/ledger/{export,import}`) anchors cards on immutable `cardCatalogKey` (`card:...`) and standard statuses/tracking preferences on `(creditCardId, benefitCatalogKey)` (`benefit:...`) — never Postgres CUIDs — with a monotonic `revision` and a 500-entry local audit cap. Write to each local file from one process at a time.

@@ -69,14 +69,6 @@ Generic `mcpServers` JSON for **Cursor, Antigravity, Claude Desktop, Devin, and 
 
 Pair with [skills/perks-reminder/SKILL.md](skills/perks-reminder/SKILL.md) for single-call workflows and OpenClaw `HEARTBEAT.md` expiring-credit checks.
 
-#### Optional Local ↔ Web Sync
-
-```bash
-npx -y perks-reminder auth login   # Browser-approved token (Sign In or Sign Up)
-npx -y perks-reminder pull         # Pull Web ledger into local ledger.json
-npx -y perks-reminder push         # Push local updates back to Web (default: merge)
-```
-
 Local ledger path precedence: `--ledger <path>` → `PERKS_LEDGER_PATH` / `PERKS_REMINDER_LEDGER` → `~/.perks-reminder/config.json` (`perks-reminder config set-ledger <path>`) → `~/.perks-reminder/ledger.json`.
 
 ### Cloud Personal Agents (Hosted Remote MCP & OpenAPI)
@@ -125,11 +117,6 @@ npx -y perks-reminder use <card> <benefit> --amount 50 | --complete | --unused |
 npx -y perks-reminder ingest <file.json|-> [--dry-run] [--no-create-missing] [--idempotency-key K] [--json]
 npx -y perks-reminder reconcile statement.pdf [--preview] [--player P]       # Reconcile CSV, TSV, PDF, or stdin (-)
 npx -y perks-reminder undo [<auditId> | --list [N]]                          # Inspect audit log or revert a write
-npx -y perks-reminder auth login [--web <url>] [--client-name <name>] [--no-open] [--timeout <sec>] [--json]
-npx -y perks-reminder auth status [--web <url>] [--json]                     # Verify Web account & token status
-npx -y perks-reminder auth logout [--web <url>] [--json]                     # Revoke Web PAT & clear local credentials
-npx -y perks-reminder pull [--mode merge|replace] [--web <url>] [--json]     # Pull Web ledger locally (default: merge)
-npx -y perks-reminder push [--mode merge|replace] [--web <url>] [--json]     # Push local ledger to Web (default: merge)
 npx -y perks-reminder export [--out ledger.json]                             # Export lossless ledger.json v2.0
 npx -y perks-reminder import ledger.json [--mode merge|replace]              # Import ledger.json v2.0 (default: merge)
 npx -y perks-reminder ics [--days 45] [--player P] [--out perks.ics]         # Export expiring credits .ics
