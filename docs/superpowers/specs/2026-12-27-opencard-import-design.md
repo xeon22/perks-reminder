@@ -285,13 +285,14 @@ The target is a Kubernetes cluster, so the repo must produce an image.
   --no-open`. The stdio MCP stays reachable via
   `docker run ... perks-reminder mcp` (same image, different command).
 - The loopback-only default stays for local use. Container mode is opt-in via
-  `--host`, and a non-loopback bind requires auth configuration: a shared
-  token from `PERKS_UI_TOKEN` (supplied via a Secret) is sent as a bearer token
-  or login cookie, and `PERKS_UI_ALLOWED_HOSTS` lists the Host values to
-  accept (replaces the DNS-rebinding loopback check). The server refuses to
-  start on a non-loopback bind without a token unless `--insecure-no-auth` is
-  passed, intended only for deployments already behind an authenticating
-  ingress.
+  `--host` (decided: users reach the UI through an authenticating ingress).
+  Authentication is therefore the ingress's job and the app adds no login
+  screen. A non-loopback bind requires the explicit `--trust-proxy-auth` flag
+  (set in the image's default command) so it is never exposed unauthenticated
+  by accident. `PERKS_UI_ALLOWED_HOSTS` lists the Host values to accept
+  (replaces the loopback Host check). The optional shared token
+  (`PERKS_UI_TOKEN`) is kept as defense in depth when set. Pods must be
+  reachable only through the ingress (document a NetworkPolicy example).
 - `GET /healthz` (unauthenticated, no data) for liveness and readiness.
 - The ledger is a single JSON file, so: one replica, `strategy: Recreate`, a
   PersistentVolumeClaim mounted at `/data`, `readOnlyRootFilesystem`, non-root
@@ -299,9 +300,9 @@ The target is a Kubernetes cluster, so the repo must produce an image.
 - Provide example manifests in `deploy/kubernetes/` (Deployment, Service,
   PVC, Secret example, optional Ingress). Applying them to a cluster, and any
   GitOps wiring (for example Flux), is out of scope for this repo.
-- CI: a workflow builds the image and publishes it to a registry. Registry,
-  image name, and tags (semver plus `sha`) are open questions. Pushing is not
-  done until you say so.
+- CI: a workflow builds the image (and runs the container smoke test) on
+  `custom`. Publishing is deferred: the registry and image name are decided
+  later, so the workflow only builds and does not push until then.
 - Outbound: the pod needs egress to the OpenCard API (or your self-hosted
   instance via `PERKS_OPENCARD_BASE_URL`).
 
@@ -350,11 +351,9 @@ and styling; port-selection and browser-open details; cache size.
 
 ## Open questions for you
 
-1. **What runs in the cluster?** The doc assumes the UI plus its JSON API only
-   (people use it in a browser; agents on the laptop keep using the stdio MCP
-   against their own ledger). If agents must reach the same ledger over the
-   network, that needs an HTTP MCP transport, a significant addition. Do you
-   want it?
-2. **Access.** Who reaches the UI, and how: an authenticating ingress (then
-   `--insecure-no-auth` is acceptable), or the built-in shared token?
-3. **Registry and image name** for CI publishing (e.g. ghcr.io/xeon22/...).
+1. **Agents over the network.** Unanswered, so I assumed no: the cluster runs
+   the UI and JSON API only; agents keep using the stdio MCP on their own
+   machines. An HTTP MCP transport would be a separate project. Correct me if
+   that is wrong.
+
+Resolved: access is via an authenticating ingress; registry is deferred.
