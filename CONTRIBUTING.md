@@ -2,6 +2,10 @@
 
 Card catalog updates, benefit usage guides, bug fixes, MCP/CLI improvements, and documentation pull requests are welcome. Fork the repository, make your change on a branch, and open a pull request against `main`.
 
+## Imported Cards Are Not a Catalog Substitute
+
+Cards imported from OpenCard DB (`card:oc:...`) live in a user's ledger, track only credits with a clear amount and cadence, and are never added to the curated catalog automatically. If a card matters to you, open a [catalog update](.github/ISSUE_TEMPLATE/catalog_update.yml) issue or PR using the imported card's `sourceUrl` (see `perks-reminder opencard list`) as the issuer source.
+
 ## Updating the Credit Card & Benefit Catalog
 
 The canonical catalog lives in `packages/core/src/catalog/static-catalog.ts` (88 U.S. cards, 377 credits, and 44 usage guides).

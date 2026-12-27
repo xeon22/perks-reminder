@@ -36,7 +36,7 @@ If you're a cloud agent (Meta Muse, ChatGPT / Dots, Claude.ai, Google Tasks in G
 
 ## Connect Your Agent
 
-### Local Coding & Desktop Agents (Private Local JSON + Optional Web Sync)
+### Local Coding & Desktop Agents (Private Local JSON)
 
 Published on npm as [`perks-reminder`](https://www.npmjs.com/package/perks-reminder) (zero native addons, works completely offline with the bundled catalog):
 
@@ -82,11 +82,11 @@ For zero-install cloud agents, connect directly to the hosted sync service at [w
 
 Every Remote MCP and REST write updates your Perks Reminder Web account live and can be audited, undone (`undo_audit_entry` / `POST /api/v1/undo`), or disconnected in one click at [`/settings/agents`](https://www.perks-reminder.com/settings/agents).
 
-> **Note for ChatGPT / Dots & Claude.ai:** Unlike Meta Muse, ChatGPT and Claude.ai cannot self-add custom MCP connectors from chat — add `https://www.perks-reminder.com/mcp` once in **Web Settings → Connectors** (Developer Mode on ChatGPT Web where supported). On **ChatGPT Plus / Dots** where custom MCP connectors aren't available on your plan, run `npx -y perks-reminder` directly in your Dot's cloud shell (local `ledger.json` or `perks-reminder auth login` Web sync) or use OpenAPI Actions (`/openapi.json`).
+> **Note for ChatGPT / Dots & Claude.ai:** Unlike Meta Muse, ChatGPT and Claude.ai cannot self-add custom MCP connectors from chat — add `https://www.perks-reminder.com/mcp` once in **Web Settings → Connectors** (Developer Mode on ChatGPT Web where supported). On **ChatGPT Plus / Dots** where custom MCP connectors aren't available on your plan, run `npx -y perks-reminder` directly in your Dot's cloud shell (local `ledger.json`) or use OpenAPI Actions (`/openapi.json`).
 
-## 14 Deterministic MCP Tools
+## 19 Deterministic MCP Tools
 
-Both **Local MCP** (`npx -y perks-reminder mcp`) and **Remote MCP** (`https://www.perks-reminder.com/mcp`) share the exact same 14-tool contract defined in `@perks-reminder/core`, with strict cross-agent JSON Schemas verified for Gemini, OpenAI, Claude, and Muse. See [skills/perks-reminder/references/tool-cheatsheet.md](skills/perks-reminder/references/tool-cheatsheet.md) for full schemas and structured error codes (`AMBIGUOUS_CARD`, `AMBIGUOUS_BENEFIT`, `CONFLICT_REVISION`, `NOT_FOUND`, `VALIDATION_ERROR`).
+Both **Local MCP** (`npx -y perks-reminder mcp`) and **Remote MCP** (`https://www.perks-reminder.com/mcp`) share the same tool contract (the Remote MCP may lag the Local MCP by a release) defined in `@perks-reminder/core`, with strict cross-agent JSON Schemas verified for Gemini, OpenAI, Claude, and Muse. See [skills/perks-reminder/references/tool-cheatsheet.md](skills/perks-reminder/references/tool-cheatsheet.md) for full schemas and structured error codes (`AMBIGUOUS_CARD`, `AMBIGUOUS_BENEFIT`, `CONFLICT_REVISION`, `NOT_FOUND`, `VALIDATION_ERROR`, plus `ALREADY_IN_CATALOG`, `RATE_LIMITED`, `EXTERNAL_SERVICE_ERROR` for OpenCard).
 
 | Tool | Kind | Purpose |
 | --- | --- | --- |
@@ -104,13 +104,17 @@ Both **Local MCP** (`npx -y perks-reminder mcp`) and **Remote MCP** (`https://ww
 | `export_expiring_ics` | Read | Generate RFC 5545 `.ics` calendar with safe-by posting buffers (4-day default, 7-day slow-posting floor) |
 | `undo_audit_entry` | Undo | List recent mutations (`listRecentLimit`) or revert any write (`auditId`) |
 | `ingest_benefit_status` | Write | One-shot intake of cards, benefit statuses, tracking modes, and optional statement lines under one `auditId` |
+| `report_issue` | Read | Return a prefilled GitHub issue link (nothing is sent; `PERKS_ISSUE_REPO` overrides the target repo) |
+| `search_opencard` | Read | Search the public OpenCard DB (US and Canada) for a card that is not in the catalog |
+| `import_card` | Write | Import an OpenCard card into the ledger (`card:oc:<id>`), optionally adding it to the wallet in one undoable step |
+| `list_imported_cards` | Read | List imported cards with provenance, tracked/notes counts, and the issuer `sourceUrl` |
 
 ## CLI Reference (`npx -y perks-reminder`)
 
 All commands accept `--ledger <path>` and `--json`:
 
 ```bash
-npx -y perks-reminder mcp [--ledger <path>]                                  # Start stdio MCP server (14 tools)
+npx -y perks-reminder mcp [--ledger <path>]                                  # Start stdio MCP server (19 tools)
 npx -y perks-reminder status [--expiring-days N] [--player P] [--json]       # Show wallet ROI & expiring perks
 npx -y perks-reminder add "plat x2, csr, aspire" [--player P] [--opened YYYY-MM-DD] [--last4 1234|12345] [--nickname N]
 npx -y perks-reminder use <card> <benefit> --amount 50 | --complete | --unused | --not-usable [--player P] [--last4 1234|12345]
@@ -120,11 +124,41 @@ npx -y perks-reminder undo [<auditId> | --list [N]]                          # I
 npx -y perks-reminder export [--out ledger.json]                             # Export lossless ledger.json v2.0
 npx -y perks-reminder import ledger.json [--mode merge|replace]              # Import ledger.json v2.0 (default: merge)
 npx -y perks-reminder ics [--days 45] [--player P] [--out perks.ics]         # Export expiring credits .ics
+npx -y perks-reminder opencard search <query> [--country us|ca]             # Find a card that is not in the catalog
+npx -y perks-reminder opencard import <openCardId> [--add] [--opened YYYY-MM-DD] [--nickname N] [--last4 D]
+npx -y perks-reminder opencard list                                          # Imported cards and their source URLs
+npx -y perks-reminder ui [--port N] [--no-open]                              # Local web UI (loopback only, per-run token)
+npx -y perks-reminder report-issue --category bug --title T --description D  # Prefilled GitHub issue link
 npx -y perks-reminder catalog refresh [--url <url>]                          # ETag-refresh cached catalog
 npx -y perks-reminder config [show | set-ledger <path> | clear-ledger]       # Inspect or save persistent ledger path
 npx -y perks-reminder update [--check] [--json]                              # Check for or install the latest CLI release
 npx -y perks-reminder --version                                              # Print version & attribution notice
 ```
+
+## Cards That Are Not in the Catalog (OpenCard DB)
+
+When a card is missing from the curated catalog, search the public [OpenCard DB](https://github.com/thedavidweng/opencard-db) and import it:
+
+```bash
+perks-reminder opencard search "amex gold rewards" --country ca
+perks-reminder opencard import ca-amex-gold-rewards --add --opened 2026-03-01
+perks-reminder ui        # or do the same from the browser (http://127.0.0.1:<port>, opens automatically)
+```
+
+- Imported cards live in your ledger (schema `2.1`, `importedCards`) under `card:oc:<id>` keys and are undoable. They are **not** a substitute for the curated catalog: only recurring credits with one clear amount, currency, and cadence are tracked; everything else is stored as notes. An unpublished fee shows as "Fee varies", never `$0`. USD and CAD are never summed (`totalsByCurrency`).
+- Each imported card stores `sourceUrl` (the issuer page), `openCardUrl`, and `sources[]` so an agent can verify details and propose a proper catalog entry. See the "catalog update" issue template.
+- Searches send only the search text (or card id) and `X-Client-Name: perks-reminder` to `https://opencard-db.davidweng.workers.dev` (override with `PERKS_OPENCARD_BASE_URL`). Curated cards never leave your machine.
+- Data attribution: card data © OpenCard DB contributors, licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) (code MIT). Modified: fields are mapped to Perks Reminder terms and credits are parsed from benefit text.
+
+### Running the UI in a container (Kubernetes)
+
+The image runs `perks-reminder ui` (UI and JSON API only; no HTTP MCP). The app has no login: put it behind an authenticating ingress. A non-loopback bind needs `--trust-proxy-auth` and `PERKS_UI_ALLOWED_HOSTS` (public host names); `PERKS_UI_TOKEN` adds an optional shared secret. One replica, `Recreate`, ledger on `/data`. See [deploy/kubernetes/README.md](deploy/kubernetes/README.md). No image is published; the registry is undecided.
+
+## Release 0.6.0
+
+- **Added:** OpenCard import (`search_opencard`, `import_card`, `list_imported_cards`, `opencard` CLI), the local web UI (`perks-reminder ui`, new `packages/perks-ui`), ledger schema 2.1, currency-aware wallet totals, container image and Kubernetes manifests.
+- **Breaking:** hosted Web sync is removed: `auth login|status|logout`, `pull`, and `push` no longer exist, and credentials are no longer stored. Use `export`/`import` to move a ledger.
+- **Changed:** `report_issue` now returns a prefilled GitHub issue link (default `xeon22/perks-reminder`) instead of submitting to a hosted service; `get_wallet_summary` cards gain `currency` and `annualFeeKnown`, with `totalsByCurrency` alongside the USD-only `*Usd` totals.
 
 ## Using `@perks-reminder/core` Directly
 
@@ -141,11 +175,14 @@ See [packages/core/README.md](packages/core/README.md) for API details.
 ```text
 packages/
   core/                    # @perks-reminder/core — runtime-agnostic domain engine, catalog, cycle math, MCP tool contract
-  local-mcp/               # perks-reminder — bundled stdio MCP server, CLI, JsonLedgerRepository, pure-Node PDF extractor
+  local-mcp/               # perks-reminder — bundled stdio MCP server, CLI, UI server, OpenCard client, JsonLedgerRepository
+  perks-ui/                # @perks-reminder/ui — Vite + React web UI (built into local-mcp dist/web)
 skills/
   perks-reminder/          # Agent Skill (SKILL.md + references/tool-cheatsheet.md)
+deploy/kubernetes/         # Deployment, Service, PVC and example Ingress/NetworkPolicy/Secret
 scripts/
   audit-catalog-freshness.ts  # Deterministic offline catalog schema & lifecycle audit
+  check-container.sh          # Image smoke test (non-root, read-only rootfs, Host check, persistence)
 docs/
   community-data-quality-loop.md
   benefit-usage-sources.md

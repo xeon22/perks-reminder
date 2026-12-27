@@ -1,6 +1,6 @@
 # Perks Reminder (`perks-reminder`)
 
-Credit card perks, statement credits, and annual-fee ROI memory for AI agents — local stdio MCP server and CLI with optional Perks Reminder Web sync.
+Credit card perks, statement credits, and annual-fee ROI memory for AI agents — local stdio MCP server, CLI, and local web UI. Cards missing from the catalog can be imported from the public OpenCard DB (`perks-reminder opencard search|import|list`, `perks-reminder ui`). Hosted Web sync was removed in 0.6.0.
 
 - **Website & Remote MCP:** https://www.perks-reminder.com (`https://www.perks-reminder.com/mcp`, OAuth 2.1 PKCE)
 - **OpenAPI Spec (REST Fallback & ChatGPT Actions):** https://www.perks-reminder.com/openapi.json

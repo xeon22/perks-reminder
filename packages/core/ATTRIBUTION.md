@@ -24,3 +24,13 @@ different from the original version.
 
 This license grants no rights under trademark law to use the names "Perks Reminder" or
 "lifan-builds", except as needed to reproduce the attribution notice above.
+
+## Third-party data: OpenCard DB
+
+The optional card import feature retrieves card records from the public
+[OpenCard DB](https://github.com/thedavidweng/opencard-db) (data licensed
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), code MIT). Records stored in a ledger keep
+their attribution in `provenance` (provider, record id, `lastVerified`, license, and a description of
+modifications). Modifications: fields are mapped to Perks Reminder terms, recurring statement credits
+are parsed from benefit text, and all other benefits are kept as notes. OpenCard DB does not endorse
+Perks Reminder.
