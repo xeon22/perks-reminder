@@ -1,0 +1,310 @@
+/** @jest-environment node */
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (C) 2026 lifan-builds and contributors. Perks Reminder; Section 7 attribution terms in ATTRIBUTION.md.
+
+import fs from 'node:fs';
+import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+import {
+  createImportedCardOverlay,
+  getDefaultCatalogIndex,
+  PerksCoreError,
+  PerksErrorCode,
+  type OpenCardPort,
+} from '@perks-reminder/core';
+import { JsonLedgerRepository } from '../storage/json-ledger-repository.js';
+import { startUiServer, type StartedUiServer, type StartUiServerOptions } from '../ui/server.js';
+import { makeImportedCard } from './helpers/imported-card.js';
+
+const GOLD = {
+  id: 'ca-example-gold',
+  name: 'Example Gold Rewards Card',
+  issuer: 'Example Bank',
+  country: 'ca',
+  status: 'active',
+  last_verified: '2026-10-22',
+  annual_fee: { amount: 250, currency: 'CAD' },
+  official_url: 'https://bank.example.com/gold',
+  benefits: [{ id: 'annual-travel-credit', title: '$100 Annual Travel Credit', category: 'credit', description: '$100 CAD annual travel credit.' }],
+};
+const CSP_CARD = { ...GOLD, id: 'us-chase-sapphire-preferred', name: 'Chase Sapphire Preferred® Card', issuer: 'Chase', country: 'us', annual_fee: { amount: 95, currency: 'USD' } };
+
+function fakePort(overrides: Partial<OpenCardPort> = {}): OpenCardPort {
+  const cards: Record<string, any> = { [GOLD.id]: GOLD, [CSP_CARD.id]: CSP_CARD };
+  return {
+    baseUrl: 'https://opencard.example.workers.dev',
+    async search() {
+      return Object.values(cards).map((c) => ({ id: c.id, name: c.name, issuer: c.issuer, country: c.country, status: c.status, annualFee: c.annual_fee.amount }));
+    },
+    async getCard(id) {
+      if (!cards[id]) throw new PerksCoreError(PerksErrorCode.NOT_FOUND, 'OpenCard has no matching card.');
+      return structuredClone(cards[id]);
+    },
+    ...overrides,
+  };
+}
+
+interface Reply {
+  status: number;
+  headers: http.IncomingHttpHeaders;
+  body: string;
+  json: () => any;
+}
+
+function request(
+  server: { port: number },
+  method: string,
+  reqPath: string,
+  opts: { headers?: Record<string, string>; body?: string | Buffer } = {}
+): Promise<Reply> {
+  return new Promise((resolve, reject) => {
+    const req = http.request(
+      { host: '127.0.0.1', port: server.port, method, path: reqPath, headers: opts.headers },
+      (res) => {
+        const chunks: Buffer[] = [];
+        res.on('data', (c: Buffer) => chunks.push(c));
+        res.on('end', () => {
+          const body = Buffer.concat(chunks).toString('utf8');
+          resolve({ status: res.statusCode ?? 0, headers: res.headers, body, json: () => JSON.parse(body) });
+        });
+      }
+    );
+    req.on('error', reject);
+    if (opts.body !== undefined) req.write(opts.body);
+    req.end();
+  });
+}
+
+describe('local UI server', () => {
+  let tmpDir: string;
+  let ledgerPath: string;
+  let staticDir: string;
+  let repo: JsonLedgerRepository;
+  const started: StartedUiServer[] = [];
+
+  beforeEach(() => {
+    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'perks-ui-'));
+    ledgerPath = path.join(tmpDir, 'ledger.json');
+    staticDir = path.join(tmpDir, 'static');
+    fs.mkdirSync(path.join(staticDir, 'assets'), { recursive: true });
+    fs.writeFileSync(path.join(staticDir, 'index.html'), '<!doctype html><title>Perks UI</title>');
+    fs.writeFileSync(path.join(staticDir, 'assets', 'app.js'), 'console.log(1)');
+    fs.writeFileSync(path.join(tmpDir, 'secret.txt'), 'top secret');
+    repo = new JsonLedgerRepository({ ledgerPath });
+  });
+
+  afterEach(async () => {
+    await Promise.all(started.splice(0).map((s) => s.close()));
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  });
+
+  async function start(extra: Partial<StartUiServerOptions> = {}): Promise<StartedUiServer> {
+    const base = getDefaultCatalogIndex();
+    const server = await startUiServer({
+      repo,
+      getCatalog: createImportedCardOverlay(() => base, () => repo.listImportedCardsSync()),
+      openCard: fakePort(),
+      staticDir,
+      port: 0,
+      token: 'test-token',
+      now: () => new Date('2026-12-27T12:00:00.000Z'),
+      ...extra,
+    });
+    started.push(server);
+    return server;
+  }
+
+  const auth = { 'X-Perks-Token': 'test-token' };
+  const json = { ...auth, 'Content-Type': 'application/json' };
+
+  it('serves /healthz without a token or a matching Host', async () => {
+    const server = await start();
+    const res = await request(server, 'GET', '/healthz', { headers: { Host: 'anything.example' } });
+    expect(res.status).toBe(200);
+    expect(res.json()).toEqual({ status: 'ok' });
+  });
+
+  it('requires the token for the API, and accepts it by header', async () => {
+    const server = await start();
+    expect((await request(server, 'GET', '/api/imported')).status).toBe(401);
+    expect((await request(server, 'GET', '/api/imported', { headers: { 'X-Perks-Token': 'wrong' } })).status).toBe(401);
+    const ok = await request(server, 'GET', '/api/imported', { headers: auth });
+    expect(ok.status).toBe(200);
+    expect(ok.json()).toEqual({ cards: [] });
+  });
+
+  it('exchanges ?t= on the first page load for an HttpOnly cookie', async () => {
+    const server = await start();
+    expect((await request(server, 'GET', '/')).status).toBe(401);
+    const first = await request(server, 'GET', '/?t=test-token');
+    expect(first.status).toBe(302);
+    expect(first.headers.location).toBe('/');
+    const cookie = String(first.headers['set-cookie']?.[0] ?? '');
+    expect(cookie).toMatch(/HttpOnly/i);
+    expect(cookie).toMatch(/SameSite=Strict/i);
+    expect(cookie).not.toMatch(/Max-Age|Expires/i);
+    const page = await request(server, 'GET', '/', { headers: { Cookie: cookie.split(';')[0] } });
+    expect(page.status).toBe(200);
+    expect(page.body).toContain('Perks UI');
+    expect((await request(server, 'GET', '/?t=wrong')).status).toBe(401);
+    expect((await request(server, 'GET', '/api/imported?t=test-token')).status).toBe(401);
+  });
+
+  it('rejects a Host that is not loopback with the right port', async () => {
+    const server = await start();
+    expect((await request(server, 'GET', '/api/imported', { headers: { ...auth, Host: 'evil.example' } })).status).toBe(403);
+    expect((await request(server, 'GET', '/api/imported', { headers: { ...auth, Host: `localhost:${server.port}` } })).status).toBe(200);
+    expect((await request(server, 'GET', '/api/imported', { headers: { ...auth, Host: `localhost:${server.port + 1}` } })).status).toBe(403);
+  });
+
+  it('rejects cross-origin writes and non-JSON bodies, and sets no CORS headers', async () => {
+    const server = await start();
+    const body = JSON.stringify({ openCardId: GOLD.id });
+    const cross = await request(server, 'POST', '/api/opencard/import', { headers: { ...json, Origin: 'https://evil.example' }, body });
+    expect(cross.status).toBe(403);
+    const same = await request(server, 'POST', '/api/opencard/import', { headers: { ...json, Origin: `http://127.0.0.1:${server.port}` }, body });
+    expect(same.status).toBe(200);
+    expect(same.headers['access-control-allow-origin']).toBeUndefined();
+    const form = await request(server, 'POST', '/api/opencard/import', { headers: { ...auth, 'Content-Type': 'text/plain' }, body });
+    expect(form.status).toBe(415);
+    const preflight = await request(server, 'OPTIONS', '/api/opencard/import', { headers: { ...auth, Origin: 'https://evil.example' } });
+    expect([403, 404, 405]).toContain(preflight.status);
+  });
+
+  it('refuses a non-loopback bind unless the proxy is trusted and hosts are listed', async () => {
+    await expect(start({ host: '0.0.0.0' })).rejects.toThrow(/trust-proxy-auth/);
+    await expect(start({ host: '0.0.0.0', trustProxyAuth: true })).rejects.toThrow(/PERKS_UI_ALLOWED_HOSTS/);
+  });
+
+  it('behind a trusted proxy accepts only listed Hosts and needs no token', async () => {
+    const server = await start({ host: '0.0.0.0', trustProxyAuth: true, allowedHosts: ['perks.example'], token: undefined });
+    const ok = await request(server, 'GET', '/api/imported', { headers: { Host: 'perks.example' } });
+    expect(ok.status).toBe(200);
+    expect((await request(server, 'GET', '/api/imported', { headers: { Host: 'other.example' } })).status).toBe(403);
+    expect((await request(server, 'GET', '/api/imported', { headers: { Host: `127.0.0.1:${server.port}` } })).status).toBe(403);
+    expect((await request(server, 'GET', '/healthz', { headers: { Host: '10.0.0.5:8080' } })).status).toBe(200);
+    const cross = await request(server, 'POST', '/api/opencard/import', {
+      headers: { Host: 'perks.example', 'Content-Type': 'application/json', Origin: 'https://evil.example' },
+      body: '{}',
+    });
+    expect(cross.status).toBe(403);
+    const sameOrigin = await request(server, 'POST', '/api/opencard/import', {
+      headers: { Host: 'perks.example', 'Content-Type': 'application/json', Origin: 'https://perks.example' },
+      body: JSON.stringify({ openCardId: GOLD.id }),
+    });
+    expect(sameOrigin.status).toBe(200);
+  });
+
+  it('still enforces an explicit token behind a trusted proxy', async () => {
+    const server = await start({ host: '0.0.0.0', trustProxyAuth: true, allowedHosts: ['perks.example'], token: 'shared' });
+    expect((await request(server, 'GET', '/api/imported', { headers: { Host: 'perks.example' } })).status).toBe(401);
+    expect((await request(server, 'GET', '/api/imported', { headers: { Host: 'perks.example', 'X-Perks-Token': 'shared' } })).status).toBe(200);
+  });
+
+  it('searches, imports with add-to-wallet, and lists, updating the ledger', async () => {
+    const server = await start();
+    const search = await request(server, 'GET', '/api/opencard/search?q=gold&country=ca', { headers: auth });
+    expect(search.status).toBe(200);
+    expect(search.json().results.find((r: any) => r.id === GOLD.id)).toMatchObject({ alreadyImported: false, alreadyInCatalog: null });
+    expect(search.json().results.find((r: any) => r.id === CSP_CARD.id).alreadyInCatalog).toBe('card:csp');
+
+    const imported = await request(server, 'POST', '/api/opencard/import', {
+      headers: json,
+      body: JSON.stringify({ openCardId: GOLD.id, addToWallet: true, openedDate: '2026-03-01', nickname: 'Travel' }),
+    });
+    expect(imported.status).toBe(200);
+    expect(imported.json()).toMatchObject({ change: 'created', walletCard: { nickname: 'Travel' } });
+    expect((await repo.exportLedgerV2()).cards).toHaveLength(1);
+
+    const listed = await request(server, 'GET', '/api/imported', { headers: auth });
+    expect(listed.json().cards[0]).toMatchObject({ cardCatalogKey: `card:oc:${GOLD.id}`, sourceUrl: 'https://bank.example.com/gold', trackedCount: 1 });
+
+    const wallet = await request(server, 'GET', '/api/wallet', { headers: auth });
+    expect(wallet.json().totalsByCurrency.CAD.annualFees).toBe(250);
+  });
+
+  it('maps errors: duplicate 409, unknown 404, bad input 400, stale revision 409, OpenCard down 502, rate limit 429', async () => {
+    const server = await start();
+    const post = (body: unknown) =>
+      request(server, 'POST', '/api/opencard/import', { headers: json, body: typeof body === 'string' ? body : JSON.stringify(body) });
+
+    const dup = await post({ openCardId: CSP_CARD.id });
+    expect(dup.status).toBe(409);
+    expect(dup.json().error.code).toBe('ALREADY_IN_CATALOG');
+    expect((await post({ openCardId: 'us-nope' })).status).toBe(404);
+    expect((await post({ openCardId: '../x' })).status).toBe(400);
+    expect((await post('{not json')).status).toBe(400);
+    expect((await post({})).status).toBe(400);
+    expect((await post({ openCardId: GOLD.id, addToWallet: 'yes' })).status).toBe(400);
+    expect((await request(server, 'GET', '/api/opencard/search', { headers: auth })).status).toBe(400);
+    expect((await request(server, 'GET', '/api/opencard/search?q=x&country=cn', { headers: auth })).status).toBe(400);
+
+    const before = await repo.getRevision();
+    expect((await post({ openCardId: GOLD.id })).status).toBe(200);
+    const stale = await post({ openCardId: GOLD.id, addToWallet: true, expectedRevision: before });
+    expect(stale.status).toBe(409);
+    expect(stale.json().error.code).toBe('CONFLICT_REVISION');
+    expect((await repo.exportLedgerV2()).cards).toEqual([]);
+
+    const down = await start({ openCard: fakePort({ getCard: async () => { throw new PerksCoreError(PerksErrorCode.EXTERNAL_SERVICE_ERROR, 'OpenCard is unavailable (HTTP 503); try again later.'); } }) });
+    const downRes = await request(down, 'POST', '/api/opencard/import', { headers: json, body: JSON.stringify({ openCardId: GOLD.id }) });
+    expect(downRes.status).toBe(502);
+    expect(downRes.json().error.message).toMatch(/unavailable/);
+
+    const limited = await start({ openCard: fakePort({ search: async () => { throw new PerksCoreError(PerksErrorCode.RATE_LIMITED, 'OpenCard rate limit reached; retry in 42s.'); } }) });
+    expect((await request(limited, 'GET', '/api/opencard/search?q=x', { headers: auth })).status).toBe(429);
+  });
+
+  it('does not leak internals on unexpected errors', async () => {
+    const server = await start({ openCard: fakePort({ search: async () => { throw new Error('ECONNRESET /Users/secret/path'); } }) });
+    const res = await request(server, 'GET', '/api/opencard/search?q=x', { headers: auth });
+    expect(res.status).toBe(500);
+    expect(res.body).not.toContain('/Users/secret');
+  });
+
+  it('keeps writes made by another process: the import reads the ledger fresh', async () => {
+    const server = await start();
+    const other = new JsonLedgerRepository({ ledgerPath });
+    await other.upsertImportedCard(makeImportedCard(), { actor: 'human', toolName: 'import_card' });
+    expect((await request(server, 'POST', '/api/opencard/import', { headers: json, body: JSON.stringify({ openCardId: GOLD.id }) })).status).toBe(200);
+    expect((await repo.listImportedCards()).map((c) => c.id).sort()).toEqual(['card:oc:ca-example-gold', 'card:oc:us-example-travel-card']);
+  });
+
+  it('sends security headers on API and static responses', async () => {
+    const server = await start();
+    for (const res of [
+      await request(server, 'GET', '/api/imported', { headers: auth }),
+      await request(server, 'GET', '/healthz'),
+      await request(server, 'GET', '/', { headers: { Cookie: `perks_ui=test-token` } }),
+      await request(server, 'GET', '/api/imported'),
+    ]) {
+      expect(res.headers['content-security-policy']).toBe("default-src 'self'; img-src 'self' https:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'");
+      expect(res.headers['x-content-type-options']).toBe('nosniff');
+      expect(res.headers['referrer-policy']).toBe('no-referrer');
+      expect(res.headers['access-control-allow-origin']).toBeUndefined();
+    }
+  });
+
+  it('serves static assets with the SPA fallback and blocks path traversal', async () => {
+    const server = await start();
+    const cookie = { Cookie: 'perks_ui=test-token' };
+    const asset = await request(server, 'GET', '/assets/app.js', { headers: cookie });
+    expect(asset.status).toBe(200);
+    expect(asset.headers['content-type']).toMatch(/javascript/);
+    expect((await request(server, 'GET', '/some/client/route', { headers: cookie })).body).toContain('Perks UI');
+    expect((await request(server, 'GET', '/missing.js', { headers: cookie })).status).toBe(404);
+    for (const p of ['/../secret.txt', '/../../etc/passwd', '/%2e%2e/secret.txt', '/..%2fsecret.txt', '/assets/..%2f..%2fsecret.txt', '/%00', '/assets/%2e%2e/%2e%2e/secret.txt']) {
+      const res = await request(server, 'GET', p, { headers: cookie });
+      expect([400, 404]).toContain(res.status);
+      expect(res.body).not.toContain('top secret');
+    }
+    expect((await request(server, 'GET', '/api/nope', { headers: auth })).status).toBe(404);
+  });
+
+  it('caps request bodies', async () => {
+    const server = await start();
+    const res = await request(server, 'POST', '/api/opencard/import', { headers: json, body: JSON.stringify({ openCardId: GOLD.id, nickname: 'x'.repeat(200_000) }) });
+    expect(res.status).toBe(413);
+  });
+});

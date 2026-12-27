@@ -73,6 +73,8 @@ export interface ImportOpenCardInput {
   playerLabel?: string;
   lastFourDigits?: string;
   allowDiscontinued?: boolean;
+  /** Reject with CONFLICT_REVISION when the ledger moved since the caller last read it. */
+  expectedRevision?: number;
   audit: AuditMeta;
   now: Date;
 }
@@ -173,6 +175,16 @@ export async function importOpenCardCard(
   const batch = await repo.runAtomicBatch(
     { audit: { ...input.audit, toolName: input.audit.toolName || 'import_card' }, now: input.now, catalog },
     async (staging) => {
+      if (input.expectedRevision !== undefined) {
+        const actual = await staging.getRevision();
+        if (actual !== input.expectedRevision) {
+          throw new PerksCoreError(
+            PerksErrorCode.CONFLICT_REVISION,
+            `The ledger changed (revision ${actual}, expected ${input.expectedRevision}); reload and retry.`,
+            { expectedRevision: input.expectedRevision, actualRevision: actual }
+          );
+        }
+      }
       const existing = (await staging.listImportedCards()).find((c) => c.id === mapped.id);
       let change: 'created' | 'updated' | 'unchanged';
       let stored: ImportedCardRecord;

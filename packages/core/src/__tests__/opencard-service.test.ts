@@ -232,6 +232,35 @@ describe('curated duplicate rule', () => {
   });
 });
 
+describe('importOpenCardCard expectedRevision', () => {
+  it('rejects a stale expectedRevision with CONFLICT_REVISION and writes nothing', async () => {
+    const repo = newRepo();
+    const gold = caCard();
+    const port = fakePort({ [gold.id]: gold });
+    const seen = await repo.getRevision();
+    await importOpenCardCard(repo, catalog, port, { ...base, openCardId: gold.id });
+    const stale = await importOpenCardCard(repo, catalog, port, {
+      ...base,
+      openCardId: gold.id,
+      addToWallet: true,
+      expectedRevision: seen,
+    }).then(() => null, (e) => e);
+    expect(stale).toBeInstanceOf(PerksCoreError);
+    expect(stale.code).toBe(PerksErrorCode.CONFLICT_REVISION);
+    expect(stale.expectedRevision).toBe(seen);
+    expect(stale.actualRevision).toBe(seen + 1);
+    expect((await repo.exportLedgerV2()).cards).toEqual([]);
+
+    const current = await importOpenCardCard(repo, catalog, port, {
+      ...base,
+      openCardId: gold.id,
+      addToWallet: true,
+      expectedRevision: await repo.getRevision(),
+    });
+    expect(current.walletCard).toBeDefined();
+  });
+});
+
 describe('searchOpenCard', () => {
   it('flags curated duplicates and already-imported cards, and hides non-US/CA cards', async () => {
     const repo = newRepo();

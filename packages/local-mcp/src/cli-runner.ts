@@ -50,6 +50,7 @@ import {
 import { JsonLedgerRepository } from './storage/json-ledger-repository.js';
 import { openUrlInBrowser } from './browser.js';
 import { createOpenCardClient } from './opencard/client.js';
+import { startUiServer, type StartedUiServer } from './ui/server.js';
 import { maybePrintUpdateNotice, PACKAGE_NAME, runUpdate, type CommandRunner } from './update.js';
 
 export interface CliRuntimeOptions {
@@ -67,6 +68,10 @@ export interface CliRuntimeOptions {
   openBrowser?: (url: string) => boolean | void;
   /** Injected OpenCard client (tests); defaults to the live OpenCard DB API. */
   openCard?: OpenCardPort;
+  /** Directory holding the built web UI; defaults to <packageRoot>/dist/ui. */
+  uiDir?: string;
+  /** Resolves when `perks-reminder ui` should stop; defaults to waiting for SIGINT/SIGTERM. */
+  waitForUiShutdown?: (server: StartedUiServer) => Promise<void>;
   sleep?: (ms: number) => Promise<void>;
   readStdinBuffer?: () => Promise<Buffer>;
   writeStdout?: (text: string) => void;
@@ -103,6 +108,8 @@ const VALUE_FLAGS = new Set([
   '--benefit-id',
   '--context',
   '--country',
+  '--port',
+  '--host',
 ]);
 
 const BOOLEAN_FLAGS = new Set([
@@ -126,6 +133,7 @@ const BOOLEAN_FLAGS = new Set([
   '--catalog-gaps',
   '--add',
   '--allow-discontinued',
+  '--trust-proxy-auth',
 ]);
 
 interface ParsedArgs {
@@ -317,6 +325,8 @@ function formatHelpText(): string {
     '  opencard import <openCardId> [--add] [--opened YYYY-MM-DD] [--nickname N] [--last4 D] [--player P]',
     '                  [--allow-discontinued] [--json]         Import it (and optionally add it to your wallet)',
     '  opencard list [--json]                                  List imported cards with their source URLs',
+    '  ui [--port N] [--host H] [--trust-proxy-auth]          Run the local web UI (loopback by default; search and import cards)',
+    '     [--no-open]                                          Non-loopback: needs --trust-proxy-auth and PERKS_UI_ALLOWED_HOSTS',
     '  report-issue --category <cat> --title <t>              Prepare a prefilled GitHub issue link (nothing is sent)',
     '               --description <d> [--card-slug S] [--benefit-id B] [--context C] [--no-open] [--json]',
     '  config [show | set-ledger <path> | clear-ledger]       Show or update persistent ledger path config',
@@ -1428,6 +1438,60 @@ export async function runCli(
         }
 
         writeStdout(`${lines.join('\n')}\n`);
+      }
+      return 0;
+    }
+
+    if (command === 'ui') {
+      const portRaw = parsed.values.get('--port');
+      const uiPort = portRaw === undefined ? 0 : parseNonNegativeInt(portRaw, '--port');
+      if (uiPort > 65535) {
+        throw new PerksCoreError(PerksErrorCode.VALIDATION_ERROR, '--port must be between 0 and 65535.');
+      }
+      const allowedHosts = (env.PERKS_UI_ALLOWED_HOSTS ?? '')
+        .split(',')
+        .map((entry) => entry.trim())
+        .filter(Boolean);
+      let server: StartedUiServer;
+      try {
+        server = await startUiServer({
+          repo,
+          getCatalog: currentCatalog,
+          openCard: runtime.openCard ?? createOpenCardClient({ env, ...(runtime.fetchImpl ? { fetch: runtime.fetchImpl } : {}) }),
+          staticDir: runtime.uiDir ?? (runtime.packageRoot ? path.join(runtime.packageRoot, 'dist', 'ui') : undefined),
+          port: uiPort,
+          host: parsed.values.get('--host'),
+          token: env.PERKS_UI_TOKEN?.trim() || undefined,
+          trustProxyAuth: parsed.booleans.has('--trust-proxy-auth'),
+          allowedHosts,
+          now: getNow,
+        });
+      } catch (error) {
+        throw new PerksCoreError(
+          PerksErrorCode.VALIDATION_ERROR,
+          error instanceof Error ? error.message : 'Could not start the UI server.'
+        );
+      }
+
+      const loopbackUrl = server.token !== undefined && server.url.includes('?t=');
+      writeStdout(
+        loopbackUrl
+          ? `Perks Reminder UI: ${server.url}\nLedger: ${resolvedLedger.ledgerPath}\nPress Ctrl+C to stop.\n`
+          : `Perks Reminder UI listening on port ${server.port} for ${allowedHosts.join(', ')} (authentication is the proxy's job).\nLedger: ${resolvedLedger.ledgerPath}\nPress Ctrl+C to stop.\n`
+      );
+      if (loopbackUrl && !parsed.booleans.has('--no-open')) openBrowser(server.url);
+
+      const wait =
+        runtime.waitForUiShutdown ??
+        (() =>
+          new Promise<void>((resolve) => {
+            process.once('SIGINT', () => resolve());
+            process.once('SIGTERM', () => resolve());
+          }));
+      try {
+        await wait(server);
+      } finally {
+        await server.close();
       }
       return 0;
     }
