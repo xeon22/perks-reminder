@@ -10,6 +10,7 @@ import {
   importOpenCardCard,
   InMemoryLedgerRepository,
   listImportedCards,
+  previewOpenCardCard,
   PerksCoreError,
   PerksErrorCode,
   searchOpenCard,
@@ -258,6 +259,35 @@ describe('importOpenCardCard expectedRevision', () => {
       expectedRevision: await repo.getRevision(),
     });
     expect(current.walletCard).toBeDefined();
+  });
+});
+
+describe('previewOpenCardCard', () => {
+  it('returns the mapped card, tracked benefits, and skipped reasons without writing', async () => {
+    const repo = newRepo();
+    const revision = await repo.getRevision();
+    const port = fakePort({ 'ca-amex-gold-rewards': caCard() });
+    const preview = await previewOpenCardCard(repo, catalog, port, { openCardId: 'ca-amex-gold-rewards', now: NOW });
+    expect(preview.wouldChange).toBe('created');
+    expect(preview.card.annualFee).toBe(250);
+    expect(preview.trackedBenefits).toHaveLength(1);
+    expect(preview.skipped[0]).toMatchObject({ id: 'nexus-credit' });
+    expect(preview.skipped[0].reason).toMatch(/cadence/i);
+    expect(await repo.getRevision()).toBe(revision);
+    expect(await repo.listImportedCards()).toEqual([]);
+  });
+
+  it('reports unchanged after import, refuses curated duplicates, and rejects bad ids', async () => {
+    const repo = newRepo();
+    const port = fakePort({ 'ca-amex-gold-rewards': caCard(), 'us-chase-sapphire-preferred': fixture('us-chase-sapphire-preferred') });
+    await importOpenCardCard(repo, catalog, port, { ...base, openCardId: 'ca-amex-gold-rewards' });
+    expect((await previewOpenCardCard(repo, catalog, port, { openCardId: 'ca-amex-gold-rewards', now: NOW })).wouldChange).toBe('unchanged');
+    await expect(previewOpenCardCard(repo, catalog, port, { openCardId: 'us-chase-sapphire-preferred', now: NOW })).rejects.toMatchObject({
+      code: PerksErrorCode.ALREADY_IN_CATALOG,
+    });
+    await expect(previewOpenCardCard(repo, catalog, port, { openCardId: '../x', now: NOW })).rejects.toMatchObject({
+      code: PerksErrorCode.VALIDATION_ERROR,
+    });
   });
 });
 

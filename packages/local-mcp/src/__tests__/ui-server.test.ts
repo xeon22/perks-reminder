@@ -224,6 +224,18 @@ describe('local UI server', () => {
     expect(wallet.json().totalsByCurrency.CAD.annualFees).toBe(250);
   });
 
+  it('previews an import without writing, including skipped reasons', async () => {
+    const server = await start();
+    const before = await repo.getRevision();
+    const res = await request(server, 'GET', `/api/opencard/preview?id=${GOLD.id}`, { headers: auth });
+    expect(res.status).toBe(200);
+    expect(res.json()).toMatchObject({ wouldChange: 'created', card: { annualFee: 250, currency: 'CAD' } });
+    expect(res.json().trackedBenefits).toHaveLength(1);
+    expect(await repo.getRevision()).toBe(before);
+    expect((await request(server, 'GET', '/api/opencard/preview', { headers: auth })).status).toBe(400);
+    expect((await request(server, 'GET', `/api/opencard/preview?id=${CSP_CARD.id}`, { headers: auth })).status).toBe(409);
+  });
+
   it('maps errors: duplicate 409, unknown 404, bad input 400, stale revision 409, OpenCard down 502, rate limit 429', async () => {
     const server = await start();
     const post = (body: unknown) =>

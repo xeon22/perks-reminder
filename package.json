@@ -30,12 +30,12 @@
     "node": ">=20.0.0"
   },
   "scripts": {
-    "build": "npm run build --workspace=@perks-reminder/core && npm run build --workspace=perks-reminder",
-    "typecheck": "npm run typecheck --workspace=@perks-reminder/core && npm run typecheck --workspace=perks-reminder",
-    "test": "npm test --workspace=@perks-reminder/core && npm test --workspace=perks-reminder",
+    "build": "npm run build --workspace=@perks-reminder/core && npm run build --workspace=@perks-reminder/ui && npm run build --workspace=perks-reminder",
+    "typecheck": "npm run typecheck --workspace=@perks-reminder/core && npm run typecheck --workspace=@perks-reminder/ui && npm run typecheck --workspace=perks-reminder",
+    "test": "npm test --workspace=@perks-reminder/core && npm test --workspace=@perks-reminder/ui && npm test --workspace=perks-reminder",
     "catalog:freshness": "tsx scripts/audit-catalog-freshness.ts",
     "check:legal": "tsx scripts/check-license-headers.ts",
-    "postinstall": "node -e \"const fs=require('node:fs'),cp=require('node:child_process');if(fs.existsSync('packages/core/src/index.ts'))cp.execSync('npm run build --workspace=@perks-reminder/core',{stdio:'inherit'});if(fs.existsSync('packages/local-mcp/src/index.ts'))cp.execSync('npm run build --workspace=perks-reminder',{stdio:'inherit'})\""
+    "postinstall": "node -e \"const fs=require('node:fs'),cp=require('node:child_process');if(fs.existsSync('packages/core/src/index.ts'))cp.execSync('npm run build --workspace=@perks-reminder/core',{stdio:'inherit'});if(fs.existsSync('packages/perks-ui/vite.config.ts'))cp.execSync('npm run build --workspace=@perks-reminder/ui',{stdio:'inherit'});if(fs.existsSync('packages/local-mcp/src/index.ts'))cp.execSync('npm run build --workspace=perks-reminder',{stdio:'inherit'})\""
   },
   "devDependencies": {
     "@types/jest": "^29.5.14",

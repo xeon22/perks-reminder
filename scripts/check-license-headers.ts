@@ -20,7 +20,7 @@ for (const file of tracked) {
   if (/^(AGENTS\.md|strategy|growth|design|ops|\.env|\.impeccable)(\/|$)/.test(file)) {
     errors.push(`Private file tracked: ${file}`);
   }
-  if (!/^(packages\/(core|local-mcp)\/src|scripts)\/.*\.ts$/.test(file)) continue;
+  if (!/^(packages\/(core|local-mcp|perks-ui)\/src|scripts)\/.*\.tsx?$/.test(file)) continue;
   const head = readFileSync(file, 'utf8').slice(0, 320);
   if (!head.includes('SPDX-License-Identifier: AGPL-3.0-only') || !head.includes('ATTRIBUTION.md')) {
     errors.push(`Missing AGPL SPDX or Section 7 attribution: ${file}`);

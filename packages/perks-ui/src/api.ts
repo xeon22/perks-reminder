@@ -1,0 +1,158 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (C) 2026 lifan-builds and contributors. Perks Reminder; Section 7 attribution terms in ATTRIBUTION.md.
+
+export type Currency = 'USD' | 'CAD';
+
+export interface SearchResult {
+  id: string;
+  name: string;
+  issuer: string;
+  country: string;
+  status: string;
+  annualFee: number | null;
+  alreadyInCatalog: string | null;
+  alreadyImported: boolean;
+}
+
+export interface TrackedBenefit {
+  catalogKey: string;
+  description: string;
+  maxAmount: number;
+  frequency: string;
+}
+
+export interface SkippedBenefit {
+  id: string;
+  title: string;
+  reason: string;
+}
+
+export interface ImportedCardSummary {
+  id: string;
+  cardCatalogKey: string;
+  name: string;
+  issuer: string;
+  currency: Currency;
+  annualFee: number | null;
+  imageUrl?: string;
+  sourceUrl: string | null;
+  openCardUrl: string;
+  sources?: string[];
+  provenance: { lastVerified: string };
+  trackedCount?: number;
+  skippedCount?: number;
+}
+
+export interface Preview {
+  wouldChange: 'created' | 'updated' | 'unchanged';
+  alreadyImported: boolean;
+  card: ImportedCardSummary;
+  trackedBenefits: TrackedBenefit[];
+  skipped: SkippedBenefit[];
+}
+
+export interface ImportInput {
+  openCardId: string;
+  addToWallet?: boolean;
+  openedDate?: string;
+  nickname?: string;
+  playerLabel?: string;
+  lastFourDigits?: string;
+  allowDiscontinued?: boolean;
+  expectedRevision?: number;
+}
+
+export interface ImportResult {
+  change: 'created' | 'updated' | 'unchanged';
+  card: ImportedCardSummary;
+  trackedBenefits: TrackedBenefit[];
+  skipped: SkippedBenefit[];
+  auditId: string | null;
+  revision: number;
+}
+
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+    message: string
+  ) {
+    super(message);
+    this.name = 'ApiError';
+  }
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch(path, {
+      ...init,
+      headers: { Accept: 'application/json', ...(init?.body ? { 'Content-Type': 'application/json' } : {}) },
+    });
+  } catch {
+    throw new ApiError(0, 'NETWORK', 'Could not reach the Perks Reminder server.');
+  }
+  let body: unknown = null;
+  try {
+    body = await response.json();
+  } catch {
+    // Non-JSON bodies are reported through the status below.
+  }
+  if (!response.ok) {
+    const error = (body as { error?: { code?: string; message?: string } } | null)?.error;
+    throw new ApiError(
+      response.status,
+      error?.code ?? 'HTTP_ERROR',
+      error?.message ?? (response.status === 401 ? 'Session expired. Reopen the URL printed by "perks-reminder ui".' : `Request failed (HTTP ${response.status}).`)
+    );
+  }
+  return body as T;
+}
+
+export const searchCards = (q: string, country?: 'us' | 'ca') =>
+  request<{ results: SearchResult[] }>(`/api/opencard/search?q=${encodeURIComponent(q)}${country ? `&country=${country}` : ''}`);
+
+export const previewCard = (id: string) => request<Preview>(`/api/opencard/preview?id=${encodeURIComponent(id)}`);
+
+export const importCard = (input: ImportInput) =>
+  request<ImportResult>('/api/opencard/import', { method: 'POST', body: JSON.stringify(input) });
+
+export const listImported = () => request<{ cards: ImportedCardSummary[] }>('/api/imported');
+
+export const getWallet = () => request<unknown>('/api/wallet');
+
+/** Returns the URL only when it is a plain https URL, otherwise null. */
+export function safeHttpsUrl(value: string | null | undefined): string | null {
+  if (!value) return null;
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' && !url.username && !url.password ? url.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
+/** An unpublished fee is "Fee varies", never $0. */
+export function formatFee(amount: number | null, currency: Currency): string {
+  if (amount === null) return 'Fee varies';
+  const whole = Number.isInteger(amount) ? String(amount) : amount.toFixed(2);
+  return `${currency === 'CAD' ? 'CA$' : '$'}${whole}`;
+}
+
+export function describeError(error: unknown): string {
+  if (!(error instanceof ApiError)) return 'Something went wrong. Try again.';
+  switch (error.code) {
+    case 'CONFLICT_REVISION':
+      return 'The ledger changed while you were working (another window or the CLI). Reload and retry.';
+    case 'ALREADY_IN_CATALOG': {
+      const key = /as (card:[^\s;]+)/.exec(error.message)?.[1];
+      return `This card is already in the catalog${key ? ` as ${key}` : ''}. Add it from your wallet instead of importing.`;
+    }
+    case 'RATE_LIMITED':
+      return error.message;
+    case 'EXTERNAL_SERVICE_ERROR':
+      return error.message.includes('unavailable') ? error.message : `OpenCard unavailable: ${error.message}`;
+    default:
+      return error.message;
+  }
+}

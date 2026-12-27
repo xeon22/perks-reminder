@@ -146,12 +146,11 @@ function mergeForUpdate(existing: ImportedCardRecord, incoming: ImportedCardReco
   return { ...incoming, benefits: [...incoming.benefits, ...retained], notes };
 }
 
-export async function importOpenCardCard(
-  repo: LedgerRepository,
+async function fetchAndMap(
   catalog: CatalogIndex,
   port: OpenCardPort,
-  input: ImportOpenCardInput
-): Promise<ImportOpenCardResult> {
+  input: { openCardId: string; allowDiscontinued?: boolean; now: Date }
+): Promise<{ mapped: ImportedCardRecord; skipped: SkippedBenefit[] }> {
   if (!OPENCARD_ID_PATTERN.test(input.openCardId)) {
     throw new PerksCoreError(PerksErrorCode.VALIDATION_ERROR, `Invalid OpenCard card id "${input.openCardId}".`);
   }
@@ -171,6 +170,56 @@ export async function importOpenCardCard(
       { details: { cardCatalogKey: curatedKey } }
     );
   }
+  return { mapped, skipped };
+}
+
+export interface PreviewOpenCardResult {
+  wouldChange: 'created' | 'updated' | 'unchanged';
+  card: ImportedCardRecord;
+  trackedBenefits: TrackedBenefitSummary[];
+  skipped: SkippedBenefit[];
+  alreadyImported: boolean;
+}
+
+function summarizeTracked(card: ImportedCardRecord): TrackedBenefitSummary[] {
+  return card.benefits.map((b) => ({
+    catalogKey: b.catalogKey,
+    description: b.description,
+    maxAmount: b.maxAmount,
+    frequency: b.frequency,
+  }));
+}
+
+/** Fetches and maps a card exactly as importOpenCardCard would, without writing anything. */
+export async function previewOpenCardCard(
+  repo: LedgerRepository,
+  catalog: CatalogIndex,
+  port: OpenCardPort,
+  input: { openCardId: string; allowDiscontinued?: boolean; now: Date }
+): Promise<PreviewOpenCardResult> {
+  const { mapped, skipped } = await fetchAndMap(catalog, port, input);
+  const existing = (await repo.listImportedCards()).find((c) => c.id === mapped.id);
+  const wouldChange = !existing
+    ? 'created'
+    : mapped.provenance.lastVerified > existing.provenance.lastVerified
+      ? 'updated'
+      : 'unchanged';
+  return {
+    wouldChange,
+    card: wouldChange === 'unchanged' && existing ? existing : mapped,
+    trackedBenefits: summarizeTracked(wouldChange === 'unchanged' && existing ? existing : mapped),
+    skipped,
+    alreadyImported: existing !== undefined,
+  };
+}
+
+export async function importOpenCardCard(
+  repo: LedgerRepository,
+  catalog: CatalogIndex,
+  port: OpenCardPort,
+  input: ImportOpenCardInput
+): Promise<ImportOpenCardResult> {
+  const { mapped, skipped } = await fetchAndMap(catalog, port, input);
 
   const batch = await repo.runAtomicBatch(
     { audit: { ...input.audit, toolName: input.audit.toolName || 'import_card' }, now: input.now, catalog },
@@ -231,12 +280,7 @@ export async function importOpenCardCard(
   return {
     change,
     card: stored,
-    trackedBenefits: stored.benefits.map((b) => ({
-      catalogKey: b.catalogKey,
-      description: b.description,
-      maxAmount: b.maxAmount,
-      frequency: b.frequency,
-    })),
+    trackedBenefits: summarizeTracked(stored),
     skipped,
     ...(walletCard ? { walletCard } : {}),
     auditId: batch.auditId,

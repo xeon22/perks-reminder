@@ -9,6 +9,7 @@ import {
   isPerksCoreError,
   listImportedCards,
   PerksCoreError,
+  previewOpenCardCard,
   PerksErrorCode,
   searchOpenCard,
   type CatalogIndex,
@@ -140,6 +141,23 @@ export async function handleApi(
         await searchOpenCard(ctx.repo, ctx.getCatalog(), ctx.openCard, {
           query,
           ...(country ? { country: country as 'us' | 'ca' } : {}),
+        })
+      );
+      return true;
+    }
+
+    if (method === 'GET' && url.pathname === '/api/opencard/preview') {
+      const id = (url.searchParams.get('id') ?? '').trim();
+      if (!id) {
+        throw new PerksCoreError(PerksErrorCode.VALIDATION_ERROR, 'Preview needs an id.');
+      }
+      sendJson(
+        res,
+        200,
+        await previewOpenCardCard(ctx.repo, ctx.getCatalog(), ctx.openCard, {
+          openCardId: id,
+          allowDiscontinued: url.searchParams.get('allowDiscontinued') === 'true',
+          now: ctx.now(),
         })
       );
       return true;

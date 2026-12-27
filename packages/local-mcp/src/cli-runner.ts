@@ -68,7 +68,7 @@ export interface CliRuntimeOptions {
   openBrowser?: (url: string) => boolean | void;
   /** Injected OpenCard client (tests); defaults to the live OpenCard DB API. */
   openCard?: OpenCardPort;
-  /** Directory holding the built web UI; defaults to <packageRoot>/dist/ui. */
+  /** Directory holding the built web UI; defaults to <packageRoot>/dist/web. */
   uiDir?: string;
   /** Resolves when `perks-reminder ui` should stop; defaults to waiting for SIGINT/SIGTERM. */
   waitForUiShutdown?: (server: StartedUiServer) => Promise<void>;
@@ -1458,7 +1458,7 @@ export async function runCli(
           repo,
           getCatalog: currentCatalog,
           openCard: runtime.openCard ?? createOpenCardClient({ env, ...(runtime.fetchImpl ? { fetch: runtime.fetchImpl } : {}) }),
-          staticDir: runtime.uiDir ?? (runtime.packageRoot ? path.join(runtime.packageRoot, 'dist', 'ui') : undefined),
+          staticDir: runtime.uiDir ?? (runtime.packageRoot ? path.join(runtime.packageRoot, 'dist', 'web') : undefined),
           port: uiPort,
           host: parsed.values.get('--host'),
           token: env.PERKS_UI_TOKEN?.trim() || undefined,
