@@ -112,26 +112,6 @@ export interface ValidatedAgentIssueInput {
   sourceContext?: string;
 }
 
-export interface AgentIssueReceipt {
-  issueId: string;
-  status: 'open';
-  category: AgentIssueCategory;
-  title: string;
-  cardSlug?: string;
-  benefitId?: string;
-  submittedAt: string;
-}
-
-export interface SubmitAgentIssueMeta {
-  actor: AuditActor;
-  clientName?: string;
-}
-
-export type SubmitAgentIssueFn = (
-  input: ValidatedAgentIssueInput,
-  meta: SubmitAgentIssueMeta
-) => Promise<AgentIssueReceipt>;
-
 /**
  * Detects sensitive data (secrets, tokens, emails, SSNs, or 13-19 digit payment
  * card / account numbers) so issue reports never persist user PII or credentials.
@@ -269,23 +249,83 @@ export function parseAgentIssueInput(raw: unknown): ValidatedAgentIssueInput {
   };
 }
 
-export async function reportAgentIssue(
-  rawInput: unknown,
-  deps: {
-    submitIssue?: SubmitAgentIssueFn;
-    actor: AuditActor;
-    clientName?: string;
-  }
-): Promise<AgentIssueReceipt> {
-  const validated = parseAgentIssueInput(rawInput);
-  if (!deps.submitIssue) {
+export const DEFAULT_ISSUE_REPO = 'xeon22/perks-reminder';
+export const DEFAULT_ISSUE_URL_MAX_LENGTH = 7500;
+
+const ISSUE_REPO_PATTERN = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9._-]{1,100}$/;
+
+const ISSUE_LABELS: Record<AgentIssueCategory, string | null> = {
+  bug: 'bug',
+  missing_perk: 'catalog',
+  wrong_benefit: 'catalog',
+  feature_request: 'enhancement',
+  other: null,
+};
+
+export interface GitHubIssueLink {
+  url: string;
+  repo: string;
+  category: AgentIssueCategory;
+  truncated: boolean;
+}
+
+function buildIssueBody(input: ValidatedAgentIssueInput, description: string): string {
+  const lines = [description, '', '---'];
+  lines.push(`Category: ${input.category}`);
+  if (input.cardSlug) lines.push(`Card: ${input.cardSlug}`);
+  if (input.benefitId) lines.push(`Benefit: ${input.benefitId}`);
+  if (input.sourceContext) lines.push(`Context: ${input.sourceContext}`);
+  return lines.join('\n');
+}
+
+/**
+ * Builds a prefilled GitHub "new issue" URL. Nothing is sent anywhere: the user
+ * opens the link and submits the issue themselves.
+ */
+export function buildGitHubIssueUrl(
+  input: ValidatedAgentIssueInput,
+  opts: { repo?: string; maxUrlLength?: number } = {}
+): GitHubIssueLink {
+  const repo = (opts.repo ?? DEFAULT_ISSUE_REPO).trim();
+  if (!ISSUE_REPO_PATTERN.test(repo)) {
     throw new PerksCoreError(
       PerksErrorCode.VALIDATION_ERROR,
-      'Issue reporting requires a connected Perks Reminder Web account. Run "perks-reminder auth login" or open an issue at https://github.com/lifan-builds/perks-reminder/issues.'
+      `Invalid issue repository "${repo}"; expected owner/name.`
     );
   }
-  return deps.submitIssue(validated, {
-    actor: deps.actor,
-    ...(deps.clientName ? { clientName: deps.clientName } : {}),
-  });
+  const maxUrlLength = opts.maxUrlLength ?? DEFAULT_ISSUE_URL_MAX_LENGTH;
+  const label = ISSUE_LABELS[input.category];
+  const make = (description: string): string => {
+    const params = new URLSearchParams();
+    params.set('title', input.title);
+    params.set('body', buildIssueBody(input, description));
+    if (label) params.set('labels', label);
+    return `https://github.com/${repo}/issues/new?${params.toString()}`;
+  };
+
+  let description = input.description;
+  let url = make(description);
+  if (url.length <= maxUrlLength) return { url, repo, category: input.category, truncated: false };
+
+  const marker = '\n…[truncated]';
+  let keep = description.length;
+  while (url.length > maxUrlLength && keep > 0) {
+    keep = Math.max(0, keep - Math.max(20, Math.ceil((url.length - maxUrlLength) / 3)));
+    description = `${input.description.slice(0, keep)}${marker}`;
+    url = make(description);
+  }
+  if (url.length > maxUrlLength) {
+    throw new PerksCoreError(
+      PerksErrorCode.VALIDATION_ERROR,
+      'Issue is too large to put in a link; shorten the title or context.'
+    );
+  }
+  return { url, repo, category: input.category, truncated: true };
+}
+
+export function reportAgentIssue(
+  rawInput: unknown,
+  deps: { repo?: string; maxUrlLength?: number } = {}
+): GitHubIssueLink {
+  return buildGitHubIssueUrl(parseAgentIssueInput(rawInput), deps);
 }

@@ -15,114 +15,11 @@ import {
   BenefitTrackingMode,
 } from '@perks-reminder/core';
 import { runCli, type CliRuntimeOptions } from '../cli-runner.js';
-import {
-  DEFAULT_WEB_URL,
-  deleteStoredCredentials,
-  readStoredCredentials,
-  resolveCredentialsPath,
-  resolveWebUrl,
-  toPublicCredentialsSummary,
-  writeStoredCredentials,
-} from '../storage/credentials.js';
 import { isSafeBrowserUrl, openUrlInBrowser } from '../browser.js';
 
 function makeTempDir(prefix: string): string {
   return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
 }
-
-describe('credentials storage (0o600 atomic writes & env precedence)', () => {
-  let tmpDir: string;
-  let homeDir: string;
-
-  beforeEach(() => {
-    tmpDir = makeTempDir('perks-creds-');
-    homeDir = path.join(tmpDir, 'home');
-    fs.mkdirSync(homeDir, { recursive: true });
-  });
-
-  afterEach(() => {
-    fs.rmSync(tmpDir, { recursive: true, force: true });
-  });
-
-  it('resolves PERKS_CREDENTIALS_PATH over default ~/.perks-reminder/credentials.json and writes atomically with 0o600 permissions', () => {
-    const defaultPath = resolveCredentialsPath({ env: {}, homeDir });
-    expect(defaultPath).toBe(path.join(homeDir, '.perks-reminder', 'credentials.json'));
-
-    const customEnvPath = path.join(tmpDir, 'custom', 'creds.json');
-    const resolvedEnv = resolveCredentialsPath({
-      env: { PERKS_CREDENTIALS_PATH: customEnvPath },
-      homeDir,
-    });
-    expect(resolvedEnv).toBe(customEnvPath);
-
-    const rawPat = 'pr_pat_SUPER_SECRET_NEVER_PRINT_TOKEN_1234567890';
-    const savedPath = writeStoredCredentials(
-      {
-        webUrl: 'https://www.perks-reminder.com/',
-        token: rawPat,
-        tokenPrefix: 'pr_pat_SUPER',
-        email: 'alice@example.com',
-        name: 'Alice',
-        createdAt: '2026-12-05T12:00:00.000Z',
-      },
-      { env: { PERKS_CREDENTIALS_PATH: customEnvPath }, homeDir }
-    );
-    expect(savedPath).toBe(customEnvPath);
-
-    if (process.platform !== 'win32') {
-      const stat = fs.statSync(savedPath);
-      expect(stat.mode & 0o777).toBe(0o600);
-    }
-
-    const loaded = readStoredCredentials({
-      env: { PERKS_CREDENTIALS_PATH: customEnvPath },
-      homeDir,
-    });
-    expect(loaded).toEqual({
-      webUrl: DEFAULT_WEB_URL,
-      token: rawPat,
-      tokenPrefix: 'pr_pat_SUPER',
-      email: 'alice@example.com',
-      name: 'Alice',
-      createdAt: '2026-12-05T12:00:00.000Z',
-    });
-
-    const pub = toPublicCredentialsSummary(loaded!);
-    expect(pub).not.toHaveProperty('token');
-    expect(JSON.stringify(pub)).not.toContain(rawPat);
-
-    expect(resolveWebUrl({ env: {}, storedWebUrl: 'http://127.0.0.1:4321/' })).toBe(
-      'http://127.0.0.1:4321'
-    );
-    expect(
-      resolveWebUrl({
-        env: { PERKS_WEB_URL: 'https://staging.example.com/' },
-        storedWebUrl: 'http://127.0.0.1:4321',
-      })
-    ).toBe('https://staging.example.com');
-    expect(
-      resolveWebUrl({
-        cliWebUrl: 'http://127.0.0.1:9999/',
-        env: { PERKS_WEB_URL: 'https://staging.example.com' },
-        storedWebUrl: 'http://127.0.0.1:4321',
-      })
-    ).toBe('http://127.0.0.1:9999');
-
-    const del1 = deleteStoredCredentials({
-      env: { PERKS_CREDENTIALS_PATH: customEnvPath },
-      homeDir,
-    });
-    expect(del1.deleted).toBe(true);
-    const del2 = deleteStoredCredentials({
-      env: { PERKS_CREDENTIALS_PATH: customEnvPath },
-      homeDir,
-    });
-    expect(del2.deleted).toBe(false);
-    expect(
-      readStoredCredentials({ env: { PERKS_CREDENTIALS_PATH: customEnvPath }, homeDir })
-    ).toBeNull();
-  });
-});
 
 describe('perks-reminder CLI ingest, browser URL safety, and non-monetary status formatting', () => {
   const fixedNow = new Date('2026-12-05T12:00:00.000Z');

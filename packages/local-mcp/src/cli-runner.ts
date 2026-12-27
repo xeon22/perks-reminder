@@ -14,6 +14,7 @@ import {
   IngestBenefitStatusInputSchema,
   isPerksCoreError,
   parseAgentIssueInput,
+  reportAgentIssue,
   PERKS_REMINDER_ATTRIBUTION,
   PERKS_REMINDER_VERSION,
   PerksCoreError,
@@ -40,23 +41,14 @@ import {
   resolveLedgerPath,
   setConfiguredLedgerPath,
 } from './storage/config.js';
-import {
-  deleteStoredCredentials,
-  readStoredCredentials,
-  resolveCredentialsPath,
-  resolveWebUrl,
-  writeStoredCredentials,
-} from './storage/credentials.js';
 import { JsonLedgerRepository } from './storage/json-ledger-repository.js';
 import { openUrlInBrowser } from './browser.js';
-import { submitAgentIssue } from './web-sync.js';
 import { maybePrintUpdateNotice, PACKAGE_NAME, runUpdate, type CommandRunner } from './update.js';
 
 export interface CliRuntimeOptions {
   env?: Record<string, string | undefined>;
   homeDir?: string;
   configPath?: string;
-  credentialsPath?: string;
   cacheDir?: string;
   packageRoot?: string;
   cwd?: string;
@@ -93,8 +85,6 @@ const VALUE_FLAGS = new Set([
   '--days',
   '--horizon',
   '--url',
-  '--web',
-  '--client-name',
   '--timeout',
   '--category',
   '--limit',
@@ -305,8 +295,8 @@ function formatHelpText(): string {
     '  import <file|-> [--mode merge|replace] [--json]        Import ledger.json v2.0 (default: merge)',
     '  ics [--days N|--horizon N] [--player P] [--out <file>] Generate expiring credits RFC 5545 .ics',
     '  catalog refresh [--url <url>] [--json]                 Refresh cached catalog via ETag',
-    '  report-issue --category <cat> --title <t>              Report a bug, missing/wrong perk, or feature request',
-    '               --description <d> [--card-slug S] [--benefit-id B] [--context C] [--web <url>] [--json]',
+    '  report-issue --category <cat> --title <t>              Prepare a prefilled GitHub issue link (nothing is sent)',
+    '               --description <d> [--card-slug S] [--benefit-id B] [--context C] [--no-open] [--json]',
     '  config [show | set-ledger <path> | clear-ledger]       Show or update persistent ledger path config',
     '  update [--check] [--json]                              Check for or install the latest CLI release',
     '',
@@ -455,7 +445,6 @@ export async function runCli(
   const env = runtime.env ?? process.env;
   const homeDir = runtime.homeDir;
   const configPath = runtime.configPath;
-  const credentialsPath = runtime.credentialsPath;
   const cacheDir = runtime.cacheDir;
   const cwd = runtime.cwd ?? process.cwd();
   const getNow = runtime.now ?? (() => new Date());
@@ -1427,32 +1416,19 @@ export async function runCli(
         ...(parsed.values.has('--context') ? { sourceContext: parsed.values.get('--context') } : {}),
       });
 
-      const creds = readStoredCredentials({
-        credentialsPath: runtime.credentialsPath,
-        env,
-        homeDir,
-        cwd,
-      });
-      if (!creds) {
-        throw new PerksCoreError(
-          PerksErrorCode.VALIDATION_ERROR,
-          'Not logged in to Perks Reminder Web. Run "perks-reminder auth login" to submit issues, or open one at https://github.com/lifan-builds/perks-reminder/issues.'
-        );
-      }
-
-      const webUrl = resolveWebUrl({
-        cliWebUrl: parsed.values.get('--web'),
-        env,
-        storedWebUrl: creds.webUrl,
-      });
-      const receipt = await submitAgentIssue(webUrl, creds.token, validated, {
-        fetchImpl: runtime.fetchImpl,
-      });
+      const link = reportAgentIssue(validated, { repo: env.PERKS_ISSUE_REPO?.trim() || undefined });
+      const noOpen = parsed.booleans.has('--no-open');
+      const opened = noOpen ? false : openBrowser(link.url);
       if (jsonMode) {
-        writeStdout(`${JSON.stringify(receipt, null, 2)}\n`);
+        writeStdout(`${JSON.stringify(link, null, 2)}\n`);
       } else {
         writeStdout(
-          `Issue reported (${receipt.issueId}) [${receipt.category}]: ${receipt.title}\n`
+          [
+            `Prefilled GitHub issue for ${link.repo}${link.truncated ? ' (description truncated to fit the link)' : ''}:`,
+            link.url,
+            opened ? 'Opened in your browser; review it and click "Submit new issue".' : 'Open the link in a browser and click "Submit new issue".',
+            '',
+          ].join('\n')
         );
       }
       return 0;

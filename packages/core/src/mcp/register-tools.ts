@@ -33,7 +33,6 @@ import {
 import {
   AgentIssueInputShape,
   reportAgentIssue,
-  type SubmitAgentIssueFn,
 } from '../services/issue-service.js';
 import { reconcileStatementLines } from '../services/reconcile-service.js';
 import { recommendBestCard } from '../services/recommend-service.js';
@@ -91,8 +90,8 @@ export interface RegisterPerksToolsDeps {
   clientName?: string;
   /** Optional non-blocking hook invoked after every tool execution for host telemetry. */
   onToolCall?: (event: ToolCallMetricEvent) => void | Promise<void>;
-  /** Optional handler that persists or forwards validated user-reported issues. */
-  submitIssue?: SubmitAgentIssueFn;
+  /** Optional GitHub repository (owner/name) that report_issue links to. */
+  issueRepo?: string;
 }
 
 function okResult(payload: unknown): CallToolResult {
@@ -1178,23 +1177,17 @@ export function registerPerksTools(server: McpServer, deps: RegisterPerksToolsDe
     {
       title: 'Report User Issue',
       description:
-        'Submit a user-reported bug, missing card/perk, wrong/stale benefit rule, or feature request to Perks Reminder maintainers and receive a tracking issueId receipt. Confirm with the user before sending external feedback, and NEVER include raw PII (emails, names, SSNs), full card numbers, or tokens/credentials.',
+        'Prepare a user-reported bug, missing card/perk, wrong/stale benefit rule, or feature request as a prefilled GitHub issue link. Nothing is filed automatically: show the returned url to the user, who opens it and submits the issue. Confirm the wording with the user first, and NEVER include raw PII (emails, names, SSNs), full card numbers, or tokens/credentials.',
       inputSchema: AgentIssueInputShape,
       annotations: {
-        readOnlyHint: false,
+        readOnlyHint: true,
         destructiveHint: false,
-        idempotentHint: false,
-        openWorldHint: true,
+        idempotentHint: true,
+        openWorldHint: false,
       },
     },
     async (args) =>
-      runTool('report_issue', () =>
-        reportAgentIssue(args, {
-          submitIssue: deps.submitIssue,
-          actor: defaultActor,
-          clientName: deps.clientName,
-        })
-      ),
+      runTool('report_issue', async () => reportAgentIssue(args, { repo: deps.issueRepo }))
   );
 }
 

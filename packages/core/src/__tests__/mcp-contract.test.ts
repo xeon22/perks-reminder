@@ -108,7 +108,7 @@ describe('@perks-reminder/core 14-tool MCP contract', () => {
         undo_audit_entry: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
         ingest_benefit_status: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
         recommend_best_card: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-        report_issue: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+        report_issue: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       };
 
       expect(Object.keys(expectedAnnotations).sort()).toEqual([...PERKS_TOOL_NAMES].sort());

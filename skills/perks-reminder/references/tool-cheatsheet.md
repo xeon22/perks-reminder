@@ -24,7 +24,7 @@ Live schemas and CLI flags come from MCP `tools/list` and `perks-reminder --help
 - **`ingest_benefit_status`**: Single-`auditId` batch for cards + statuses + tracking modes + statement lines. Matches existing cards by `cardId`, `(catalogKey + lastFourDigits)`, exact `nickname`, or single copy without duplicating; isolates ambiguous items in `needsDisambiguation[]` without aborting valid updates. One `undo_audit_entry` reverts the entire batch.
 - **`export_expiring_ics`**: RFC 5545 safe-by deadlines + 9 AM `VALARM`; 4d default buffer, 7d floor for slow-posting credits.
 - **`undo_audit_entry`**: `listRecentLimit` inspects read-only; `auditId` restores `before` snapshot and appends a compensating row.
-- **`report_issue`**: Submits a user-reported `bug`, `missing_perk`, `wrong_benefit`, `feature_request`, or `other` issue (`title`, `description`, optional `cardSlug`, `benefitId`, `sourceContext`) to Perks Reminder (`POST /api/agent/issues` or Remote MCP) and returns an `issueId` receipt. Rejects PII (emails, SSNs), 13-19 digit card numbers, and tokens/secrets; confirm with the user before sending.
+- **`report_issue`**: Submits a user-reported `bug`, `missing_perk`, `wrong_benefit`, `feature_request`, or `other` issue (`title`, `description`, optional `cardSlug`, `benefitId`, `sourceContext`) and returns `{ url, repo, truncated }`, a prefilled GitHub new-issue link for the configured fork (`PERKS_ISSUE_REPO`, default `xeon22/perks-reminder`). It sends nothing itself and makes no network call; the user opens the link and submits. Rejects PII (emails, SSNs), 13-19 digit card numbers, and tokens/secrets; confirm the wording with the user first.
 
 ## Local CLI & `ledger.json` v2.0
 
