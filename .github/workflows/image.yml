@@ -20,8 +20,7 @@ jobs:
       - name: Build and smoke-test the image
         run: bash scripts/check-container.sh
       - name: Validate Kubernetes manifests
+        # kubectl --dry-run=client needs a cluster for API discovery; kubeconform validates offline.
         run: |
-          kubectl apply --dry-run=client --validate=false \
-            -f deploy/kubernetes/pvc.yaml -f deploy/kubernetes/deployment.yaml -f deploy/kubernetes/service.yaml \
-            -f deploy/kubernetes/secret.example.yaml -f deploy/kubernetes/networkpolicy.example.yaml \
-            -f deploy/kubernetes/ingress.example.yaml
+          docker run --rm -v "$PWD/deploy/kubernetes:/manifests:ro" ghcr.io/yannh/kubeconform:latest \
+            -strict -ignore-missing-schemas -summary /manifests

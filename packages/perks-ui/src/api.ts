@@ -44,6 +44,7 @@ export interface ImportedCardSummary {
 }
 
 export interface Preview {
+  revision: number;
   wouldChange: 'created' | 'updated' | 'unchanged';
   alreadyImported: boolean;
   card: ImportedCardSummary;

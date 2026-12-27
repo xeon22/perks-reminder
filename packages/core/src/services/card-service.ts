@@ -190,7 +190,7 @@ export async function addCards(
         lastFourDigits: digits,
         nickname: sharedNickname,
         playerLabel: input.playerLabel ?? null,
-        annualFeeAmount: catalogCard.annualFee,
+        annualFeeAmount: catalogCard.annualFeeKnown === false ? null : catalogCard.annualFee,
       });
     }
   }
@@ -225,7 +225,7 @@ export async function addCards(
         lastFourDigits: digits,
         nickname: normalizeClearableString(item.nickname) ?? sharedNickname,
         playerLabel: item.playerLabel ?? input.playerLabel ?? null,
-        annualFeeAmount: catalogCard.annualFee,
+        annualFeeAmount: catalogCard.annualFeeKnown === false ? null : catalogCard.annualFee,
       });
     }
   }

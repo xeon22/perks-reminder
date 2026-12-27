@@ -36,6 +36,7 @@ const hit = (over: Record<string, unknown> = {}) => ({
 });
 
 const preview = {
+  revision: 7,
   wouldChange: 'created',
   alreadyImported: false,
   card: {
@@ -180,6 +181,7 @@ describe('App', () => {
       nickname: 'Travel',
       lastFourDigits: '1234',
       openedDate: '2026-03-01',
+      expectedRevision: 7,
     });
     const list = await screen.findByRole('region', { name: /imported cards/i });
     expect(await within(list).findByText('Example Gold Card')).toBeInTheDocument();

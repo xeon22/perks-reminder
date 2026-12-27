@@ -11,6 +11,7 @@ import {
 export const DEFAULT_OPENCARD_BASE_URL = 'https://opencard-db.davidweng.workers.dev';
 const CLIENT_NAME = 'perks-reminder';
 const MAX_QUERY_LENGTH = 100;
+const MAX_RESPONSE_CHARS = 2_000_000;
 const CARD_ID_PATTERN = /^[a-z]{2}-[a-z0-9][a-z0-9-]*$/;
 
 export interface OpenCardClientOptions {
@@ -31,8 +32,9 @@ function resolveBaseUrl(options: OpenCardClientOptions): string {
   } catch {
     throw new PerksCoreError(PerksErrorCode.VALIDATION_ERROR, `Invalid OpenCard base URL "${raw}".`);
   }
-  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
-    throw new PerksCoreError(PerksErrorCode.VALIDATION_ERROR, `OpenCard base URL must be http(s): "${raw}".`);
+  if (parsed.protocol !== 'https:') {
+    // Imported records must carry an https openCardUrl, which is derived from this base.
+    throw new PerksCoreError(PerksErrorCode.VALIDATION_ERROR, `OpenCard base URL must be https: "${raw}".`);
   }
   return raw.replace(/\/+$/, '');
 }
@@ -82,20 +84,25 @@ export function createOpenCardClient(options: OpenCardClientOptions = {}): OpenC
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), timeoutMs);
       let response: Response;
+      let text: string | null = null;
       try {
-        response = await fetchImpl(`${baseUrl}${path}`, {
-          method: 'GET',
-          headers: { Accept: 'application/json', 'X-Client-Name': CLIENT_NAME },
-          signal: controller.signal,
-        });
-      } catch (error) {
-        const aborted = (error as { name?: string } | undefined)?.name === 'AbortError';
-        throw new PerksCoreError(
-          PerksErrorCode.EXTERNAL_SERVICE_ERROR,
-          aborted
-            ? `OpenCard request timed out after ${timeoutMs}ms.`
-            : `Could not reach OpenCard at ${baseUrl}: ${error instanceof Error ? error.message : String(error)}`
-        );
+        try {
+          response = await fetchImpl(`${baseUrl}${path}`, {
+            method: 'GET',
+            headers: { Accept: 'application/json', 'X-Client-Name': CLIENT_NAME },
+            signal: controller.signal,
+          });
+          // The timeout also covers reading the body, so a stalled response cannot hang the caller.
+          if (response.ok) text = await response.text();
+        } catch (error) {
+          const aborted = (error as { name?: string } | undefined)?.name === 'AbortError';
+          throw new PerksCoreError(
+            PerksErrorCode.EXTERNAL_SERVICE_ERROR,
+            aborted
+              ? `OpenCard request timed out after ${timeoutMs}ms.`
+              : `Could not reach OpenCard at ${baseUrl}: ${error instanceof Error ? error.message : String(error)}`
+          );
+        }
       } finally {
         clearTimeout(timer);
       }
@@ -118,16 +125,17 @@ export function createOpenCardClient(options: OpenCardClientOptions = {}): OpenC
         }
         break;
       }
-      if (!response.ok) {
+      if (!response.ok || text === null) {
         throw new PerksCoreError(
           PerksErrorCode.EXTERNAL_SERVICE_ERROR,
           `OpenCard returned HTTP ${response.status}.`
         );
       }
+      if (text.length > MAX_RESPONSE_CHARS) throw unexpected('response (too large)');
 
       let body: unknown;
       try {
-        body = JSON.parse(await response.text());
+        body = JSON.parse(text);
       } catch {
         throw unexpected('response (not JSON)');
       }

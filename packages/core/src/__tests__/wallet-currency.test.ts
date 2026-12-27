@@ -91,6 +91,23 @@ describe('currency-aware wallet summary', () => {
     expect(summary.totals.annualFeesUsd).toBe(95);
   });
 
+  it('stores no fee for an unpublished-fee card, so a later published fee is picked up', async () => {
+    const { repo, catalog } = await setup();
+    await addCards(repo, catalog, { cards: [{ cardCatalogKey: 'card:oc:us-example-nofee' }], now: NOW });
+    expect((await repo.exportLedgerV2()).cards[0].annualFeeAmount).toBeNull();
+    expect(catalog.getCardByKey('card:oc:us-example-nofee')?.annualFeeKnown).toBe(false);
+
+    const noFee = (await repo.listImportedCards()).find((c) => c.id === 'card:oc:us-example-nofee')!;
+    await repo.upsertImportedCard(
+      { ...noFee, annualFee: 95, provenance: { ...noFee.provenance, lastVerified: '2026-12-01' } },
+      { actor: 'agent', toolName: 't' },
+      { now: NOW }
+    );
+    const refreshed = withImportedCards(curated, await repo.listImportedCards());
+    const card = (await getWalletSummary(repo, refreshed, { now: NOW })).cards[0];
+    expect(card).toMatchObject({ annualFeeAmount: 95, annualFeeKnown: true });
+  });
+
   it('keeps a curated-only wallet identical to the legacy USD totals', async () => {
     const repo = new InMemoryLedgerRepository({ catalog: curated, now: () => NOW });
     await addCards(repo, curated, { shorthand: 'plat, csp', now: NOW });

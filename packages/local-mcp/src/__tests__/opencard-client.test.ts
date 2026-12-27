@@ -120,6 +120,19 @@ describe('createOpenCardClient', () => {
     await expectCode(makeClient(offline).search('amex'), PerksErrorCode.EXTERNAL_SERVICE_ERROR, /reach/i);
   });
 
+  it('times out a response whose body stalls after the headers', async () => {
+    const stalled = jest.fn(async (_url: string, init: RequestInit) => ({
+      ok: true,
+      status: 200,
+      headers: new Headers(),
+      text: () =>
+        new Promise<string>((_resolve, reject) => {
+          init.signal?.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })));
+        }),
+    }));
+    await expectCode(makeClient(stalled, { timeoutMs: 30 }).search('sapphire'), PerksErrorCode.EXTERNAL_SERVICE_ERROR, /timed out/i);
+  });
+
   it('rejects malformed JSON and unexpected response shapes', async () => {
     const notJson = jest.fn(async () => new Response('<html>oops</html>', { status: 200 }));
     await expectCode(makeClient(notJson).search('sapphire'), PerksErrorCode.EXTERNAL_SERVICE_ERROR, /unexpected/i);
@@ -147,6 +160,8 @@ describe('createOpenCardClient', () => {
     expect(fromEnv.baseUrl).toBe('https://self.example.com');
     expect(createOpenCardClient({ fetch: fetchImpl as unknown as typeof fetch }).baseUrl).toBe(DEFAULT_OPENCARD_BASE_URL);
     expect(() => createOpenCardClient({ baseUrl: 'file:///etc/passwd' })).toThrow(PerksCoreError);
+    // imported records require https openCardUrl, so an http base URL would break every import
+    expect(() => createOpenCardClient({ baseUrl: 'http://opencard.svc' })).toThrow(/https/);
     expect(() => createOpenCardClient({ baseUrl: 'javascript:alert(1)' })).toThrow(PerksCoreError);
   });
 });

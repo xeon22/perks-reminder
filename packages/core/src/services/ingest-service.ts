@@ -1225,7 +1225,7 @@ export async function ingestBenefitStatus(
                 lastFourDigits: createDigits,
                 nickname: normNickname,
                 playerLabel: normPlayer,
-                annualFeeAmount: resolvedCatalogCard.annualFee,
+                annualFeeAmount: resolvedCatalogCard.annualFeeKnown === false ? null : resolvedCatalogCard.annualFee,
               },
             ],
             internalAudit

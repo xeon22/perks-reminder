@@ -56,7 +56,7 @@ export function PreviewDialog({
     event.preventDefault();
     setSaving(true);
     setError(null);
-    const input: ImportInput = { openCardId };
+    const input: ImportInput = { openCardId, ...(preview ? { expectedRevision: preview.revision } : {}) };
     if (addToWallet) {
       input.addToWallet = true;
       if (nickname.trim()) input.nickname = nickname.trim();

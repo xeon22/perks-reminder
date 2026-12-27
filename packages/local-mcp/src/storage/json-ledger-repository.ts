@@ -2,6 +2,7 @@
 // Copyright (C) 2026 lifan-builds and contributors. Perks Reminder; Section 7 attribution terms in ATTRIBUTION.md.
 
 import fs from 'node:fs';
+import path from 'node:path';
 import { ZodError } from 'zod';
 import {
   createEmptyLedgerDocumentV2,
@@ -62,6 +63,9 @@ export interface JsonLedgerRepositoryOptions {
  * - Delegates all domain state transitions to `@perks-reminder/core`'s `InMemoryLedgerRepository`
  *   to avoid duplicating business rules.
  */
+const LOCK_WAIT_MS = 10_000;
+const STALE_LOCK_MS = 30_000;
+
 export class JsonLedgerRepository implements LedgerRepository {
   public readonly ledgerPath: string;
   private readonly getCatalog: () => CatalogIndex;
@@ -164,21 +168,72 @@ export class JsonLedgerRepository implements LedgerRepository {
     return next;
   }
 
+  /**
+   * Cross-process write lock (`<ledger>.lock`, created exclusively). The in-process queue only orders
+   * writers inside one process; the UI, CLI, and MCP server can all write the same file.
+   * A lock older than STALE_LOCK_MS belongs to a crashed process and is taken over.
+   */
+  private async acquireFileLock(): Promise<() => void> {
+    const lockPath = `${this.ledgerPath}.lock`;
+    fs.mkdirSync(path.dirname(this.ledgerPath), { recursive: true });
+    const deadline = Date.now() + LOCK_WAIT_MS;
+    for (;;) {
+      try {
+        const fd = fs.openSync(lockPath, 'wx');
+        fs.writeSync(fd, String(process.pid));
+        fs.closeSync(fd);
+        return () => {
+          try {
+            fs.unlinkSync(lockPath);
+          } catch {
+            // Already removed (for example by a stale-lock takeover).
+          }
+        };
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+        try {
+          if (Date.now() - fs.statSync(lockPath).mtimeMs > STALE_LOCK_MS) {
+            fs.unlinkSync(lockPath);
+            continue;
+          }
+        } catch {
+          continue; // Released between our attempt and the stat; retry immediately.
+        }
+        if (Date.now() > deadline) {
+          throw new PerksCoreError(
+            PerksErrorCode.CONFLICT_REVISION,
+            `The ledger is locked by another process (${lockPath}). Try again in a moment.`
+          );
+        }
+        await new Promise((resolve) => setTimeout(resolve, 15));
+      }
+    }
+  }
+
   private withWriteTransaction<T>(fn: (repo: InMemoryLedgerRepository) => Promise<T>): Promise<T> {
     return this.runSerialized(async () => {
-      let committedDoc: LedgerDocumentV2 | null = null;
-      const memRepo = this.openLedger((nextDoc) => {
-        committedDoc = nextDoc;
-      });
-
-      const result = await fn(memRepo);
-
-      if (committedDoc !== null) {
-        atomicWriteFileSync(this.ledgerPath, `${JSON.stringify(committedDoc, null, 2)}\n`);
+      const release = await this.acquireFileLock();
+      try {
+        return await this.runLockedTransaction(fn);
+      } finally {
+        release();
       }
-
-      return result;
     });
+  }
+
+  private async runLockedTransaction<T>(fn: (repo: InMemoryLedgerRepository) => Promise<T>): Promise<T> {
+    let committedDoc: LedgerDocumentV2 | null = null;
+    const memRepo = this.openLedger((nextDoc) => {
+      committedDoc = nextDoc;
+    });
+
+    const result = await fn(memRepo);
+
+    if (committedDoc !== null) {
+      atomicWriteFileSync(this.ledgerPath, `${JSON.stringify(committedDoc, null, 2)}\n`);
+    }
+
+    return result;
   }
 
   async getRevision(): Promise<number> {

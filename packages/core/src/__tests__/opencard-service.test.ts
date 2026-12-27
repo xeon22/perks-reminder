@@ -269,6 +269,7 @@ describe('previewOpenCardCard', () => {
     const port = fakePort({ 'ca-amex-gold-rewards': caCard() });
     const preview = await previewOpenCardCard(repo, catalog, port, { openCardId: 'ca-amex-gold-rewards', now: NOW });
     expect(preview.wouldChange).toBe('created');
+    expect(preview.revision).toBe(revision);
     expect(preview.card.annualFee).toBe(250);
     expect(preview.trackedBenefits).toHaveLength(1);
     expect(preview.skipped[0]).toMatchObject({ id: 'nexus-credit' });
@@ -288,6 +289,28 @@ describe('previewOpenCardCard', () => {
     await expect(previewOpenCardCard(repo, catalog, port, { openCardId: '../x', now: NOW })).rejects.toMatchObject({
       code: PerksErrorCode.VALIDATION_ERROR,
     });
+  });
+});
+
+describe('unpublished fee in the MCP catalog listing', () => {
+  it('is reported as null with annualFeeKnown false', async () => {
+    const { createPerksMcpServer } = await import('../index.js');
+    const { Client } = await import('@modelcontextprotocol/sdk/client/index.js');
+    const { InMemoryTransport } = await import('@modelcontextprotocol/sdk/inMemory.js');
+    const { makeImportedCard } = await import('./fixtures/imported-card.js');
+    const repo = newRepo();
+    await repo.upsertImportedCard(makeImportedCard({ annualFee: null }), audit, { now: NOW });
+    const { withImportedCards } = await import('../index.js');
+    const overlay = withImportedCards(catalog, await repo.listImportedCards());
+    const server = createPerksMcpServer({ repo, catalog: overlay, now: () => NOW });
+    const [ct, st] = InMemoryTransport.createLinkedPair();
+    const client = new Client({ name: 't', version: '1' });
+    await Promise.all([server.connect(st), client.connect(ct)]);
+    const res = (await client.callTool({ name: 'list_catalog', arguments: { cardCatalogKey: 'card:oc:us-example-travel-card' } })) as any;
+    const entry = JSON.parse(res.content[0].text).cards[0];
+    expect(entry.annualFee).toBeNull();
+    expect(entry.annualFeeKnown).toBe(false);
+    await client.close();
   });
 });
 

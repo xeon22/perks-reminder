@@ -174,6 +174,8 @@ async function fetchAndMap(
 }
 
 export interface PreviewOpenCardResult {
+  /** Ledger revision at preview time; pass it back as expectedRevision when importing. */
+  revision: number;
   wouldChange: 'created' | 'updated' | 'unchanged';
   card: ImportedCardRecord;
   trackedBenefits: TrackedBenefitSummary[];
@@ -205,6 +207,7 @@ export async function previewOpenCardCard(
       ? 'updated'
       : 'unchanged';
   return {
+    revision: await repo.getRevision(),
     wouldChange,
     card: wouldChange === 'unchanged' && existing ? existing : mapped,
     trackedBenefits: summarizeTracked(wouldChange === 'unchanged' && existing ? existing : mapped),

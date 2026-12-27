@@ -104,6 +104,9 @@ describe('OpenCard import through MCP and CLI', () => {
       expect(summary.totalsByCurrency.CAD.annualFees).toBe(250);
       expect(summary.totals.annualFeesUsd).toBe(0);
 
+      const catalogEntry = (await call(client, 'list_catalog', { cardCatalogKey: `card:oc:${GOLD.id}` })).cards[0];
+      expect(catalogEntry).toMatchObject({ annualFee: 250, annualFeeKnown: true });
+
       const listed = await call(client, 'list_imported_cards');
       expect(listed.cards[0]).toMatchObject({ trackedCount: 1, skippedCount: 1, sourceUrl: 'https://bank.example.com/gold' });
 
