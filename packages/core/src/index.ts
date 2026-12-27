@@ -20,6 +20,7 @@ export * from './catalog/static-catalog.js';
 export * from './catalog/catalog-index.js';
 export * from './catalog/imported-cards.js';
 export * from './opencard/index.js';
+export * from './services/opencard-service.js';
 
 // Pure cycle engine, validation, materialization, transitions, tracking modes, household & bulk parsing
 export * from './cycles/bilt.js';
