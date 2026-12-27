@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 lifan-builds and contributors. Perks Reminder; Section 7 attribution terms in ATTRIBUTION.md.
 
+import type { ImportedCardRecord } from '../catalog/imported-cards.js';
 import { benefitTrackingKey } from '../cycles/benefit-tracking-modes.js';
 import { toCents } from '../cycles/benefit-status-transitions.js';
 import { normalizePlayerLabel } from '../cycles/household-players.js';
@@ -508,9 +509,20 @@ export function mergeLedgerDocumentsV2(
     }
   }
 
+  // 6. Merge importedCards by id; the newer provenance.lastVerified wins, base wins ties.
+  const importedById = new Map<string, ImportedCardRecord>();
+  for (const card of base.importedCards ?? []) importedById.set(card.id, clone(card));
+  for (const card of incoming.importedCards ?? []) {
+    const current = importedById.get(card.id);
+    if (!current || card.provenance.lastVerified > current.provenance.lastVerified) {
+      importedById.set(card.id, clone(card));
+    }
+  }
+  const mergedImported = Array.from(importedById.values());
+
   return {
     document: {
-      schemaVersion: '2.0',
+      schemaVersion: mergedImported.length > 0 ? '2.1' : '2.0',
       revision: Math.max(base.revision, incoming.revision),
       updatedAt: now.toISOString(),
       catalogVersion: incoming.catalogVersion || base.catalogVersion,
@@ -519,6 +531,7 @@ export function mergeLedgerDocumentsV2(
       benefitStatuses: mergedStatuses,
       trackingPreferences: Array.from(prefByKey.values()),
       statementClaims: Array.from(claimByKey.values()),
+      ...(mergedImported.length > 0 ? { importedCards: mergedImported } : {}),
       auditLog: clone(base.auditLog),
     },
     idMap: {

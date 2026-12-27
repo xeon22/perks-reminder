@@ -25,6 +25,7 @@ import {
   type LedgerDocumentV2,
   type LedgerRepository,
   type ReconcileClaimSelection,
+  type ImportedCardRecord,
   type RepoMutationOptions,
   type RunAtomicBatchOptions,
   type RunAtomicBatchResult,
@@ -326,6 +327,23 @@ export class JsonLedgerRepository implements LedgerRepository {
     opts?: RepoMutationOptions
   ): Promise<UndoAuditResult> {
     return this.withWriteTransaction((repo) => repo.undoAuditEntry(auditId, audit, opts));
+  }
+
+  async listImportedCards(): Promise<ImportedCardRecord[]> {
+    return this.openLedger().listImportedCards();
+  }
+
+  async upsertImportedCard(
+    card: ImportedCardRecord,
+    audit: AuditMeta,
+    opts?: RepoMutationOptions
+  ): Promise<{
+    card: ImportedCardRecord;
+    change: 'created' | 'updated' | 'unchanged';
+    auditId: string | null;
+    revision: number;
+  }> {
+    return this.withWriteTransaction((repo) => repo.upsertImportedCard(card, audit, opts));
   }
 
   async exportLedgerV2(): Promise<LedgerDocumentV2> {

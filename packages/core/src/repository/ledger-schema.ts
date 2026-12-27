@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 lifan-builds and contributors. Perks Reminder; Section 7 attribution terms in ATTRIBUTION.md.
 
+import { ImportedCardRecordSchema } from '../catalog/imported-cards.js';
 import { z } from 'zod';
 import { SPEND_CATEGORIES } from '../catalog/earn-rates.js';
 import { STATIC_CATALOG_UPDATED_AT } from '../catalog/static-catalog.js';
@@ -191,6 +192,7 @@ export const AuditTargetTypeSchema = z.enum([
   'benefit_status',
   'tracking_mode',
   'custom_benefit',
+  'imported_card',
   'batch',
 ]);
 export type AuditTargetType = z.infer<typeof AuditTargetTypeSchema>;
@@ -213,7 +215,7 @@ export const AuditLogEntrySchema = z.object({
 export type AuditLogEntry = z.infer<typeof AuditLogEntrySchema>;
 
 export const LedgerDocumentV2Schema = z.object({
-  schemaVersion: z.literal('2.0'),
+  schemaVersion: z.enum(['2.0', '2.1']),
   revision: z.number().int().min(0),
   updatedAt: IsoDateTimeSchema,
   catalogVersion: z.string().min(1),
@@ -222,6 +224,8 @@ export const LedgerDocumentV2Schema = z.object({
   benefitStatuses: z.array(BenefitStatusRecordSchema),
   trackingPreferences: z.array(TrackingPreferenceRecordSchema),
   statementClaims: z.array(StatementClaimRecordSchema),
+  /** Present from schema 2.1: cards imported from OpenCard DB that are not in the static catalog. */
+  importedCards: z.array(ImportedCardRecordSchema).optional(),
   auditLog: z.array(AuditLogEntrySchema),
 });
 export type LedgerDocumentV2 = z.infer<typeof LedgerDocumentV2Schema>;

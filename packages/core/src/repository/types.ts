@@ -2,6 +2,7 @@
 // Copyright (C) 2026 lifan-builds and contributors. Perks Reminder; Section 7 attribution terms in ATTRIBUTION.md.
 
 import type { CatalogIndex } from '../catalog/catalog-index.js';
+import type { ImportedCardRecord } from '../catalog/imported-cards.js';
 import type {
   ReconcileClaimSelection,
   StatementReconcileApplyResult,
@@ -276,6 +277,21 @@ export interface LedgerRepository {
     audit: AuditMeta,
     opts?: RepoMutationOptions
   ): Promise<UndoAuditResult>;
+
+  /** Cards imported from OpenCard DB that are not in the static catalog (ledger schema 2.1). */
+  listImportedCards(): Promise<ImportedCardRecord[]>;
+
+  /** Insert or replace an imported card definition. Audited and undoable; `unchanged` writes nothing. */
+  upsertImportedCard(
+    card: ImportedCardRecord,
+    audit: AuditMeta,
+    opts?: RepoMutationOptions
+  ): Promise<{
+    card: ImportedCardRecord;
+    change: 'created' | 'updated' | 'unchanged';
+    auditId: string | null;
+    revision: number;
+  }>;
 
   exportLedgerV2(): Promise<LedgerDocumentV2>;
 

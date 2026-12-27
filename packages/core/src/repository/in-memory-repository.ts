@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 lifan-builds and contributors. Perks Reminder; Section 7 attribution terms in ATTRIBUTION.md.
 
+import { ImportedCardRecordSchema, type ImportedCardRecord } from '../catalog/imported-cards.js';
 import { accountBenefitsForCard } from '../catalog/static-catalog.js';
 import { biltAccountError, biltWindows, isBiltCredit, BILT_OLD_CASH, biltCashExpiry } from '../cycles/bilt.js';
 import type { CatalogIndex } from '../catalog/catalog-index.js';
@@ -74,7 +75,8 @@ type EntityCollectionName =
   | 'customBenefits'
   | 'benefitStatuses'
   | 'trackingPreferences'
-  | 'statementClaims';
+  | 'statementClaims'
+  | 'importedCards';
 
 interface EntityDelta<T = unknown> {
   collection: EntityCollectionName;
@@ -96,13 +98,14 @@ interface LegacySliceSnapshot {
   benefitStatuses?: BenefitStatusRecord[];
   trackingPreferences?: TrackingPreferenceRecord[];
   statementClaims?: StatementClaimRecord[];
+  importedCards?: ImportedCardRecord[];
   replayPayload?: unknown;
 }
 
 type LedgerCollections = Pick<
   LedgerDocumentV2,
   'cards' | 'customBenefits' | 'benefitStatuses' | 'trackingPreferences' | 'statementClaims' | 'catalogVersion'
->;
+> & { importedCards?: ImportedCardRecord[] };
 
 const COLLECTIONS: readonly EntityCollectionName[] = [
   'cards',
@@ -110,6 +113,7 @@ const COLLECTIONS: readonly EntityCollectionName[] = [
   'benefitStatuses',
   'trackingPreferences',
   'statementClaims',
+  'importedCards',
 ];
 
 function clone<T>(value: T): T {
@@ -157,10 +161,10 @@ function computeEntityDeltas(
   const deltas: EntityDelta[] = [];
   for (const collection of COLLECTIONS) {
     const beforeMap = new Map<string, { id: string }>(
-      beforeDoc[collection].map((item) => [item.id, item])
+      (beforeDoc[collection] ?? []).map((item) => [item.id, item])
     );
     const afterMap = new Map<string, { id: string }>(
-      afterDoc[collection].map((item) => [item.id, item])
+      (afterDoc[collection] ?? []).map((item) => [item.id, item])
     );
 
     for (const [id, beforeItem] of beforeMap) {
@@ -240,6 +244,7 @@ export class InMemoryLedgerRepository implements LedgerRepository {
       benefitStatuses: clone(this.doc.benefitStatuses),
       trackingPreferences: clone(this.doc.trackingPreferences),
       statementClaims: clone(this.doc.statementClaims),
+      importedCards: clone(this.doc.importedCards ?? []),
       catalogVersion: this.doc.catalogVersion,
     };
   }
@@ -1652,6 +1657,9 @@ export class InMemoryLedgerRepository implements LedgerRepository {
   }
 
   private getCollectionArray(collection: EntityCollectionName): Array<{ id: string }> {
+    if (collection === 'importedCards') {
+      this.doc.importedCards ??= [];
+    }
     return this.doc[collection] as Array<{ id: string }>;
   }
 
@@ -1747,6 +1755,23 @@ export class InMemoryLedgerRepository implements LedgerRepository {
       );
     }
 
+    const removedCardIds = new Set(
+      targetDeltas.filter((d) => d.collection === 'cards' && d.before === null).map((d) => d.id)
+    );
+    for (const delta of targetDeltas) {
+      if (delta.collection !== 'importedCards' || delta.before !== null) continue;
+      const stillUsed = this.doc.cards.filter(
+        (c) => c.cardCatalogKey === delta.id && !removedCardIds.has(c.id)
+      );
+      if (stillUsed.length > 0) {
+        throw new PerksCoreError(
+          PerksErrorCode.CONFLICT_REVISION,
+          `Cannot undo audit entry ${auditId}: wallet cards still use imported card ${delta.id}. Remove or undo those cards first.`,
+          { actualRevision: this.doc.revision, details: { cardIds: stillUsed.map((c) => c.id) } }
+        );
+      }
+    }
+
     for (const delta of targetDeltas) {
       const arr = this.getCollectionArray(delta.collection);
       const existingIdx = arr.findIndex((item) => item.id === delta.id);
@@ -1789,6 +1814,61 @@ export class InMemoryLedgerRepository implements LedgerRepository {
     };
   }
 
+  async listImportedCards(): Promise<ImportedCardRecord[]> {
+    return clone(this.doc.importedCards ?? []);
+  }
+
+  async upsertImportedCard(
+    card: ImportedCardRecord,
+    audit: AuditMeta,
+    opts?: RepoMutationOptions
+  ): Promise<{
+    card: ImportedCardRecord;
+    change: 'created' | 'updated' | 'unchanged';
+    auditId: string | null;
+    revision: number;
+  }> {
+    const now = opts?.now ?? this.now();
+    const parsed = ImportedCardRecordSchema.safeParse(card);
+    if (!parsed.success) {
+      throw new PerksCoreError(
+        PerksErrorCode.VALIDATION_ERROR,
+        `Invalid imported card: ${parsed.error.issues[0]?.message ?? 'validation failed'}`,
+        { details: { issues: parsed.error.issues } }
+      );
+    }
+    const next = parsed.data;
+    const existing = (this.doc.importedCards ?? []).find((c) => c.id === next.id);
+    if (existing && stableDeepEqual(existing, next)) {
+      return { card: clone(existing), change: 'unchanged', auditId: null, revision: this.doc.revision };
+    }
+
+    const beforeState = this.snapshotCollections();
+    this.doc.importedCards ??= [];
+    if (existing) {
+      this.doc.importedCards = this.doc.importedCards.map((c) => (c.id === next.id ? clone(next) : c));
+    } else {
+      this.doc.importedCards.push(clone(next));
+    }
+    this.doc.schemaVersion = '2.1';
+
+    const entry = this.appendDeltaAuditEntry({
+      now,
+      audit,
+      summary: `${existing ? 'Updated' : 'Imported'} card definition: ${next.name}`,
+      targetType: 'imported_card',
+      targetIds: [next.id],
+      beforeState,
+    });
+    await this.commitDocument(now);
+    return {
+      card: clone(next),
+      change: existing ? 'updated' : 'created',
+      auditId: entry.id,
+      revision: this.doc.revision,
+    };
+  }
+
   async exportLedgerV2(): Promise<LedgerDocumentV2> {
     return clone(this.doc);
   }
@@ -1817,6 +1897,8 @@ export class InMemoryLedgerRepository implements LedgerRepository {
       this.doc.benefitStatuses = clone(incoming.benefitStatuses);
       this.doc.trackingPreferences = clone(incoming.trackingPreferences);
       this.doc.statementClaims = clone(incoming.statementClaims);
+      this.doc.importedCards = clone(incoming.importedCards ?? []);
+      if (this.doc.importedCards.length > 0) this.doc.schemaVersion = '2.1';
       this.doc.catalogVersion = incoming.catalogVersion;
       this.doc.auditLog = clone(incoming.auditLog).slice(-this.maxAuditEntries);
       this.doc.revision = Math.max(this.doc.revision, incoming.revision);
@@ -1827,6 +1909,10 @@ export class InMemoryLedgerRepository implements LedgerRepository {
       this.doc.benefitStatuses = merged.document.benefitStatuses;
       this.doc.trackingPreferences = merged.document.trackingPreferences;
       this.doc.statementClaims = merged.document.statementClaims;
+      if (merged.document.importedCards !== undefined) {
+        this.doc.importedCards = merged.document.importedCards;
+        this.doc.schemaVersion = '2.1';
+      }
       this.doc.catalogVersion = merged.document.catalogVersion;
     }
 
@@ -1907,6 +1993,10 @@ export class InMemoryLedgerRepository implements LedgerRepository {
     this.doc.benefitStatuses = stagedDoc.benefitStatuses;
     this.doc.trackingPreferences = stagedDoc.trackingPreferences;
     this.doc.statementClaims = stagedDoc.statementClaims;
+    if (stagedDoc.importedCards !== undefined) {
+      this.doc.importedCards = stagedDoc.importedCards;
+      this.doc.schemaVersion = stagedDoc.schemaVersion;
+    }
     this.doc.catalogVersion = stagedDoc.catalogVersion;
 
     const entry = this.appendDeltaAuditEntry({

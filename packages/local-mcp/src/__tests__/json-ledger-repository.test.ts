@@ -27,6 +27,7 @@ import {
   setConfiguredLedgerPath,
 } from '../storage/config.js';
 import { JsonLedgerRepository } from '../storage/json-ledger-repository.js';
+import { makeImportedCard } from './helpers/imported-card.js';
 
 const REPO_ROOT = path.resolve(__dirname, '../../../..');
 const LOCAL_MCP_DIR = path.join(REPO_ROOT, 'packages/local-mcp');
@@ -341,5 +342,42 @@ describe('packages/local-mcp AGPL-3.0-only & MIT skill packaging invariants', ()
     expect(fs.readFileSync(path.join(REPO_ROOT, 'skills/perks-reminder/LICENSE'), 'utf8')).toContain(
       'MIT License'
     );
+  });
+});
+
+describe('JsonLedgerRepository imported cards (ledger schema 2.1)', () => {
+  let tmpDir: string;
+  let ledgerPath: string;
+
+  beforeEach(() => {
+    tmpDir = makeTempDir('perks-imported-');
+    ledgerPath = path.join(tmpDir, 'ledger.json');
+  });
+
+  afterEach(() => {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  });
+
+  const audit = { actor: 'agent' as const, toolName: 'import_card' };
+
+  it('persists an imported card to disk as schemaVersion 2.1 and reloads it', async () => {
+    const repo = new JsonLedgerRepository({ ledgerPath });
+    const res = await repo.upsertImportedCard(makeImportedCard(), audit);
+    expect(res.change).toBe('created');
+
+    const onDisk = JSON.parse(fs.readFileSync(ledgerPath, 'utf8'));
+    expect(onDisk.schemaVersion).toBe('2.1');
+    expect(onDisk.importedCards).toHaveLength(1);
+
+    const reopened = new JsonLedgerRepository({ ledgerPath });
+    const list = await reopened.listImportedCards();
+    expect(list.map((c) => c.cardCatalogKey)).toEqual(['card:oc:us-example-travel-card']);
+  });
+
+  it('keeps a ledger with no imports on schemaVersion 2.0', async () => {
+    const repo = new JsonLedgerRepository({ ledgerPath });
+    await repo.exportLedgerV2();
+    await repo.createCards([{ cardCatalogKey: 'card:american-express-platinum-card', name: 'Platinum', issuer: 'American Express' }], audit);
+    expect(JSON.parse(fs.readFileSync(ledgerPath, 'utf8')).schemaVersion).toBe('2.0');
   });
 });

@@ -18,6 +18,7 @@ export * from './catalog/freshness.js';
 export * from './catalog/projection.js';
 export * from './catalog/static-catalog.js';
 export * from './catalog/catalog-index.js';
+export * from './catalog/imported-cards.js';
 
 // Pure cycle engine, validation, materialization, transitions, tracking modes, household & bulk parsing
 export * from './cycles/bilt.js';
