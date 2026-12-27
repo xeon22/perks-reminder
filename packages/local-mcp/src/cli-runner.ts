@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {
   addCards,
+  createImportedCardOverlay,
   updateCard,
   exportExpiringIcs,
   exportLedgerV2,
@@ -25,6 +26,7 @@ import {
   SPEND_CATEGORIES,
   undoOrListAuditEntries,
   getWalletSummary,
+  type CatalogIndex,
   type ImportLedgerMode,
   type IngestBenefitStatusResult,
   type SpendCategory,
@@ -683,7 +685,7 @@ export async function runCli(
     }
 
     const loadedCatalog = loadCatalog({ cacheDir, homeDir });
-    const catalog = loadedCatalog.catalog;
+    const baseCatalog = loadedCatalog.catalog;
     const resolvedLedger = resolveLedgerPath({
       cliLedgerPath,
       env,
@@ -691,11 +693,15 @@ export async function runCli(
       configPath,
       cwd,
     });
+    let currentCatalog: () => CatalogIndex = () => baseCatalog;
     const repo = new JsonLedgerRepository({
       ledgerPath: resolvedLedger.ledgerPath,
-      catalog,
+      catalog: baseCatalog,
+      getCatalog: () => currentCatalog(),
       now: getNow,
     });
+    currentCatalog = createImportedCardOverlay(() => baseCatalog, () => repo.listImportedCardsSync());
+    const catalog = currentCatalog();
 
     if (command === 'status') {
       const expiringRaw =

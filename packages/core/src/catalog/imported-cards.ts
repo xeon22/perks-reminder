@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 lifan-builds and contributors. Perks Reminder; Section 7 attribution terms in ATTRIBUTION.md.
 import { z } from 'zod';
+import { CatalogIndex } from './catalog-index.js';
+import type { StaticPredefinedBenefit, StaticPredefinedCard } from './static-catalog.js';
 
 /** https-only URL; rejects javascript:, data:, http:, and anything unparsable. */
 export const HttpsUrlSchema = z
@@ -79,3 +81,81 @@ export const ImportedCardRecordSchema = z
     message: 'Imported card id must equal cardCatalogKey.',
   });
 export type ImportedCardRecord = z.infer<typeof ImportedCardRecordSchema>;
+
+function toStaticBenefit(card: ImportedCardRecord, benefit: ImportedBenefitDef): StaticPredefinedBenefit {
+  return {
+    catalogKey: benefit.catalogKey,
+    parentCatalogKey: card.cardCatalogKey,
+    category: benefit.category,
+    description: benefit.description,
+    percentage: 100,
+    maxAmount: benefit.maxAmount,
+    frequency: benefit.frequency,
+    cycleAlignment: benefit.cycleAlignment,
+    ...(benefit.fixedCycleStartMonth !== undefined ? { fixedCycleStartMonth: benefit.fixedCycleStartMonth } : {}),
+    ...(benefit.fixedCycleDurationMonths !== undefined
+      ? { fixedCycleDurationMonths: benefit.fixedCycleDurationMonths }
+      : {}),
+    ...(benefit.occurrencesInCycle !== undefined ? { occurrencesInCycle: benefit.occurrencesInCycle } : {}),
+  };
+}
+
+/** Projects an imported card into the static catalog shape (unpublished fee becomes 0 here only). */
+export function importedCardToStaticCard(card: ImportedCardRecord): StaticPredefinedCard {
+  return {
+    catalogKey: card.cardCatalogKey,
+    name: card.name,
+    issuer: card.issuer,
+    annualFee: card.annualFee ?? 0,
+    imageUrl: card.imageUrl ?? null,
+    benefits: card.benefits.map((benefit) => toStaticBenefit(card, benefit)),
+    ...(card.sourceUrl ? { issuerSourceUrl: card.sourceUrl } : {}),
+  };
+}
+
+export function isImportedCardKey(cardCatalogKey: string): boolean {
+  return cardCatalogKey.startsWith(IMPORTED_CARD_KEY_PREFIX);
+}
+
+/**
+ * Overlays imported cards onto `base`. Returns `base` itself when nothing was imported.
+ * Imported cards are listed first so a curated card always wins a name lookup.
+ * The overlay is not run through static-catalog validation, so curated invariants
+ * (for example the AMEX registry) stay untouched.
+ */
+export function withImportedCards(base: CatalogIndex, imported: readonly ImportedCardRecord[]): CatalogIndex {
+  if (imported.length === 0) return base;
+  return new CatalogIndex(
+    [...imported.map(importedCardToStaticCard), ...base.cards],
+    base.usageWays,
+    base.version,
+    base.retiredBenefits,
+    base.transitions
+  );
+}
+
+/**
+ * Returns a supplier of the overlaid catalog, rebuilding only when the base index or the
+ * imported cards change (compared by id, lastVerified, and importedAt).
+ */
+export function createImportedCardOverlay(
+  getBase: () => CatalogIndex,
+  getImported: () => readonly ImportedCardRecord[]
+): () => CatalogIndex {
+  let lastBase: CatalogIndex | undefined;
+  let lastSignature: string | undefined;
+  let lastResult: CatalogIndex | undefined;
+  return () => {
+    const base = getBase();
+    const imported = getImported();
+    const signature = imported
+      .map((card) => `${card.id}|${card.provenance.lastVerified}|${card.importedAt}|${card.annualFee}`)
+      .join(';');
+    if (!lastResult || base !== lastBase || signature !== lastSignature) {
+      lastResult = withImportedCards(base, imported);
+      lastBase = base;
+      lastSignature = signature;
+    }
+    return lastResult;
+  };
+}

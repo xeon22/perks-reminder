@@ -329,6 +329,14 @@ export class JsonLedgerRepository implements LedgerRepository {
     return this.withWriteTransaction((repo) => repo.undoAuditEntry(auditId, audit, opts));
   }
 
+  /** Synchronous read for catalog suppliers; never creates the ledger file. */
+  listImportedCardsSync(): ImportedCardRecord[] {
+    const raw = this.readLedgerFile();
+    if (raw === null) return [];
+    const doc = this.parseJson(raw);
+    return Array.isArray(doc.importedCards) ? doc.importedCards : [];
+  }
+
   async listImportedCards(): Promise<ImportedCardRecord[]> {
     return this.openLedger().listImportedCards();
   }

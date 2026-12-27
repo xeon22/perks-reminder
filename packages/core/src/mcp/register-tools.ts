@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 lifan-builds and contributors. Perks Reminder; Section 7 attribution terms in ATTRIBUTION.md.
 
+import { isImportedCardKey } from '../catalog/imported-cards.js';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { CallToolResult, ToolAnnotations } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
@@ -507,6 +508,7 @@ export function registerPerksTools(server: McpServer, deps: RegisterPerksToolsDe
             totalMatches: cards.length,
             cards: cards.map((card) => ({
               cardCatalogKey: card.catalogKey,
+              source: isImportedCardKey(card.catalogKey) ? 'imported' : 'catalog',
               name: card.name,
               issuer: card.issuer,
               annualFee: card.annualFee,

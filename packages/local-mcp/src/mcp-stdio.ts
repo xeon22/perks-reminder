@@ -6,6 +6,7 @@ import type { Readable, Writable } from 'node:stream';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import {
+  createImportedCardOverlay,
   createPerksMcpServer,
   PerksCoreError,
   PerksErrorCode,
@@ -81,15 +82,17 @@ export async function startStdioMcpServer(
     configPath: options.configPath,
   });
 
-  const getCatalog = createLiveCatalogSupplier(options);
-  const catalog = getCatalog();
+  const getBaseCatalog = createLiveCatalogSupplier(options);
+  let getCatalog: () => CatalogIndex = getBaseCatalog;
 
   const repo = new JsonLedgerRepository({
     ledgerPath: resolved.ledgerPath,
-    catalog,
-    getCatalog,
+    catalog: getBaseCatalog(),
+    getCatalog: () => getCatalog(),
     now: options.now,
   });
+  getCatalog = createImportedCardOverlay(getBaseCatalog, () => repo.listImportedCardsSync());
+  const catalog = getCatalog();
 
   const server = createPerksMcpServer({
     repo,
