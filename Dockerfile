@@ -12,6 +12,9 @@ RUN npm ci && npm run build && npm prune --omit=dev
 
 # ---- runtime ----
 FROM node:22-slim
+LABEL org.opencontainers.image.source="https://github.com/xeon22/perks-reminder" \
+      org.opencontainers.image.description="Perks Reminder local web UI and JSON API" \
+      org.opencontainers.image.licenses="AGPL-3.0-only"
 ENV NODE_ENV=production \
     HOME=/data
 WORKDIR /app
