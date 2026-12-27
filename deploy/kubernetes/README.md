@@ -15,7 +15,7 @@ stdio MCP server (`perks-reminder mcp`) on a machine where your agent runs.
 
 ## Build
 
-No registry is configured yet, and CI never pushes. Build locally and load the image where your cluster can see it:
+The `Container image` workflow (`.github/workflows/image.yml`) builds, smoke-tests, and pushes `ghcr.io/xeon22/perks-reminder` on every push to `custom`. A new ghcr package is private: either make it public in the package settings or add an `imagePullSecret`. To build locally instead:
 
 ```bash
 docker build -t perks-reminder:0.6.0 .

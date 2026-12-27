@@ -152,7 +152,7 @@ perks-reminder ui        # or do the same from the browser (http://127.0.0.1:<po
 
 ### Running the UI in a container (Kubernetes)
 
-The image runs `perks-reminder ui` (UI and JSON API only; no HTTP MCP). The app has no login: put it behind an authenticating ingress. A non-loopback bind needs `--trust-proxy-auth` and `PERKS_UI_ALLOWED_HOSTS` (public host names); `PERKS_UI_TOKEN` adds an optional shared secret. One replica, `Recreate`, ledger on `/data`. See [deploy/kubernetes/README.md](deploy/kubernetes/README.md). No image is published; the registry is undecided.
+The image runs `perks-reminder ui` (UI and JSON API only; no HTTP MCP). The app has no login: put it behind an authenticating ingress. A non-loopback bind needs `--trust-proxy-auth` and `PERKS_UI_ALLOWED_HOSTS` (public host names); `PERKS_UI_TOKEN` adds an optional shared secret. One replica, `Recreate`, ledger on `/data`. See [deploy/kubernetes/README.md](deploy/kubernetes/README.md). CI publishes `ghcr.io/<owner>/perks-reminder` (tags: version, `latest`, `sha-<short>`) on pushes to `custom`; the package is private until you make it public in GitHub package settings.
 
 ## Release 0.6.0
 

@@ -32,7 +32,7 @@ spec:
       containers:
         - name: perks-reminder
           # The registry is not decided yet. Build and load the image yourself, then set it here.
-          image: perks-reminder:0.6.0
+          image: ghcr.io/xeon22/perks-reminder:0.6.0
           imagePullPolicy: IfNotPresent
           ports:
             - name: http
