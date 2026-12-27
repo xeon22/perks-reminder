@@ -1,0 +1,82 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Copyright (C) 2026 lifan-builds and contributors. Perks Reminder; Section 7 attribution terms in ATTRIBUTION.md.
+#
+# One replica only: the ledger is a single JSON file with no cross-process locking.
+# Recreate (not RollingUpdate) so two pods never write the same volume.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: perks-reminder
+  labels:
+    app.kubernetes.io/name: perks-reminder
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: perks-reminder
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: perks-reminder
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: perks-reminder
+          # The registry is not decided yet. Build and load the image yourself, then set it here.
+          image: perks-reminder:0.6.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: PERKS_UI_ALLOWED_HOSTS
+              value: "perks.example.com" # CHANGE ME: the public host name(s) of your ingress, comma separated.
+            - name: PERKS_UI_TOKEN # optional extra shared secret; see secret.example.yaml
+              valueFrom:
+                secretKeyRef:
+                  name: perks-reminder
+                  key: token
+                  optional: true
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: tmp
+              mountPath: /tmp
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 20
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: perks-reminder-data
+        - name: tmp
+          emptyDir: {}

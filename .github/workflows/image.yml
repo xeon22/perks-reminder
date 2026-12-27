@@ -1,0 +1,27 @@
+name: Container image
+
+# Builds the image and runs the smoke test. It does not log in to a registry or push anything:
+# the registry has not been chosen yet. Add the login and push steps when it is.
+on:
+  push:
+    branches: [custom]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Build and smoke-test the image
+        run: bash scripts/check-container.sh
+      - name: Validate Kubernetes manifests
+        run: |
+          kubectl apply --dry-run=client --validate=false \
+            -f deploy/kubernetes/pvc.yaml -f deploy/kubernetes/deployment.yaml -f deploy/kubernetes/service.yaml \
+            -f deploy/kubernetes/secret.example.yaml -f deploy/kubernetes/networkpolicy.example.yaml \
+            -f deploy/kubernetes/ingress.example.yaml

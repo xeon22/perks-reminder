@@ -1,0 +1,39 @@
+# Running Perks Reminder on Kubernetes
+
+The image runs the web UI and JSON API (`perks-reminder ui`). It does not serve MCP over HTTP; use the
+stdio MCP server (`perks-reminder mcp`) on a machine where your agent runs.
+
+## Security model
+
+- The app has **no login**. Put it behind an authenticating ingress (OIDC proxy, basic auth, VPN).
+- It refuses a non-loopback bind unless `--trust-proxy-auth` is set (the image's default command sets it)
+  and `PERKS_UI_ALLOWED_HOSTS` lists the public host name(s). Requests with any other `Host` get 403.
+- `PERKS_UI_TOKEN` (optional) adds a shared-secret check on top; `/healthz` needs neither.
+- Run **one replica** with `strategy: Recreate`. The ledger is one JSON file with no cross-process lock.
+- The pod needs outbound HTTPS to `opencard-db.davidweng.workers.dev` (card search) and
+  `www.perks-reminder.com` (catalog refresh). Searches send only the search text.
+
+## Build
+
+No registry is configured yet, and CI never pushes. Build locally and load the image where your cluster can see it:
+
+```bash
+docker build -t perks-reminder:0.6.0 .
+bash scripts/check-container.sh        # smoke test: non-root, read-only rootfs, Host check, persistence
+# e.g. kind load docker-image perks-reminder:0.6.0   /   minikube image load perks-reminder:0.6.0
+```
+
+## Deploy
+
+1. Edit `deployment.yaml`: set `PERKS_UI_ALLOWED_HOSTS` and the `image`.
+2. `kubectl apply -f deploy/kubernetes/pvc.yaml -f deploy/kubernetes/deployment.yaml -f deploy/kubernetes/service.yaml`
+3. Copy and adapt `ingress.example.yaml` (and optionally `networkpolicy.example.yaml`, `secret.example.yaml`).
+
+The `*.example.yaml` files are templates and are not part of the default apply.
+
+## Backups
+
+Everything lives in `/data/ledger.json` (plus a catalog cache under `/data/.perks-reminder`). Snapshot the PVC,
+or export it with the CLI:
+`kubectl exec deploy/perks-reminder -- node /app/packages/local-mcp/dist/cli.js export --ledger /data/ledger.json > ledger-backup.json`
+(`perks-reminder import` restores it).

@@ -1,6 +1,14 @@
 node_modules
+**/node_modules
 .git
-docs/media
+.github
+.superpowers
+.playwright-mcp
+.remember
+docs
 skills
 scripts
+deploy
+**/dist
 *.log
+.env*
