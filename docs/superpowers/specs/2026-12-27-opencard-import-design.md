@@ -349,11 +349,14 @@ and styling; port-selection and browser-open details; cache size.
 - Version 0.6.0.
 - UI limited to search/import/list; it does not manage wallet cards.
 
-## Open questions for you
+## Decisions from review
 
-1. **Agents over the network.** Unanswered, so I assumed no: the cluster runs
-   the UI and JSON API only; agents keep using the stdio MCP on their own
-   machines. An HTTP MCP transport would be a separate project. Correct me if
-   that is wrong.
+- Cluster scope (confirmed): the cluster runs the UI and JSON API only, for now.
+  Agents use the stdio MCP on their own machines. An HTTP MCP transport is a
+  possible later project and not part of this design.
+- Access via an authenticating ingress; image registry decided later.
+- Hosted sync removed; `report_issue` becomes a prefilled GitHub issue link for
+  the `xeon22/perks-reminder` fork.
+- All commits go to the `custom` branch.
 
-Resolved: access is via an authenticating ingress; registry is deferred.
+No open questions remain.
