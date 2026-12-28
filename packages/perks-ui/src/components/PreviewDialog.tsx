@@ -30,6 +30,7 @@ export function PreviewDialog({
   const [nickname, setNickname] = useState("");
   const [last4, setLast4] = useState("");
   const [opened, setOpened] = useState("");
+  const [supplementary, setSupplementary] = useState(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
@@ -64,6 +65,7 @@ export function PreviewDialog({
       input.addToWallet = true;
       if (nickname.trim()) input.nickname = nickname.trim();
       if (last4.trim()) input.lastFourDigits = last4.trim();
+      if (supplementary) input.supplementaryCard = true;
       if (/^\d{4}-\d{2}$/.test(opened)) input.openedDate = `${opened}-01`;
     }
     try {
@@ -221,6 +223,14 @@ export function PreviewDialog({
                   />
                 </label>
               </div>
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={supplementary}
+                  onChange={(e) => setSupplementary(e.target.checked)}
+                />
+                <span>A supplementary card is enabled</span>
+              </label>
               <p className="hint">
                 Saved only when "Add to my wallet" is checked.
               </p>

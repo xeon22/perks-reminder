@@ -15,6 +15,7 @@ export function AddToWalletDialog({
   const [nickname, setNickname] = useState("");
   const [last4, setLast4] = useState("");
   const [opened, setOpened] = useState("");
+  const [supplementary, setSupplementary] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -38,6 +39,7 @@ export function AddToWalletDialog({
         ...(nickname.trim() ? { nickname: nickname.trim() } : {}),
         ...(last4 ? { lastFourDigits: last4 } : {}),
         ...(opened ? { openedDate: `${opened}-01` } : {}),
+        ...(supplementary ? { supplementaryCard: true } : {}),
       });
       onAdded(card, result.auditId);
     } catch (e) {
@@ -97,6 +99,14 @@ export function AddToWalletDialog({
               />
             </label>
           </div>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={supplementary}
+              onChange={(e) => setSupplementary(e.target.checked)}
+            />
+            <span>A supplementary card is enabled</span>
+          </label>
           <div className="dialog__foot">
             <button type="button" className="btn" onClick={onClose}>
               Cancel

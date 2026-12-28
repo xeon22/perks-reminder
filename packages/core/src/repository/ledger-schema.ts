@@ -63,6 +63,8 @@ export const CardRecordSchema = z.object({
   nickname: z.string().nullable(),
   playerLabel: z.string().nullable(),
   lastFourDigits: z.string().nullable(),
+  /** True when a supplementary (additional/authorized-user) card is enabled on this account. Absent means no. */
+  supplementaryCard: z.boolean().optional(),
   openedDate: IsoDateSchema.nullable(),
   biltFirstAnniversary: IsoDateSchema.nullable().optional(),
   biltLegacyElection: z.boolean().nullable().optional(),

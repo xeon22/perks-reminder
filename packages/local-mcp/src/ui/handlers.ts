@@ -5,6 +5,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { z } from 'zod';
 import {
   addCards,
+  updateCard,
   getWalletSummary,
   importOpenCardCard,
   isPerksCoreError,
@@ -36,6 +37,7 @@ const ImportBodySchema = z
     nickname: z.string().max(80).optional(),
     playerLabel: z.string().max(40).optional(),
     lastFourDigits: z.string().max(5).optional(),
+    supplementaryCard: z.boolean().optional(),
     allowDiscontinued: z.boolean().optional(),
     expectedRevision: z.number().int().nonnegative().optional(),
   })
@@ -48,7 +50,12 @@ const AddToWalletBodySchema = z
     nickname: z.string().max(80).optional(),
     playerLabel: z.string().max(40).optional(),
     lastFourDigits: z.string().max(5).optional(),
+    supplementaryCard: z.boolean().optional(),
   })
+  .strict();
+
+const UpdateWalletCardBodySchema = z
+  .object({ cardId: z.string().min(1).max(200), supplementaryCard: z.boolean() })
   .strict();
 
 const STATUS_BY_CODE: Record<string, number> = {
@@ -198,6 +205,20 @@ export async function handleApi(
         await addCards(ctx.repo, ctx.getCatalog(), {
           cards: [{ cardCatalogKey, ...fields }],
           audit: { actor: 'human', toolName: 'add_cards', clientName: 'perks-ui' },
+          now: ctx.now(),
+        })
+      );
+      return true;
+    }
+
+    if (method === 'POST' && url.pathname === '/api/wallet/cards/update') {
+      const body = UpdateWalletCardBodySchema.parse(await readJsonBody(req));
+      sendJson(
+        res,
+        200,
+        await updateCard(ctx.repo, ctx.getCatalog(), {
+          ...body,
+          audit: { actor: 'human', toolName: 'update_card', clientName: 'perks-ui' },
           now: ctx.now(),
         })
       );

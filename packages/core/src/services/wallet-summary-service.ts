@@ -74,6 +74,8 @@ export interface WalletSummaryCard {
   annualFeeAmount: number;
   /** False when the issuer publishes no fixed fee; the amount is then not part of any fee total. */
   annualFeeKnown: boolean;
+  /** A supplementary (additional) card is enabled on this account. */
+  supplementaryCard: boolean;
   currency: WalletCurrency;
   annualFeeDueDate: string | null;
   needsOpenedDate: boolean;
@@ -582,6 +584,7 @@ export async function getWalletSummary(
       lifecycleStatus: card.lifecycleStatus,
       annualFeeAmount,
       annualFeeKnown,
+      supplementaryCard: card.supplementaryCard === true,
       currency,
       annualFeeDueDate: card.annualFeeDueDate,
       needsOpenedDate,

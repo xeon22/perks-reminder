@@ -199,6 +199,9 @@ function mergeCardRecords(base: CardRecord, incoming: CardRecord): CardRecord {
         ? incoming.playerLabel
         : coalesceNullable(base.playerLabel, incoming.playerLabel, false),
     lastFourDigits: coalesceNullable(base.lastFourDigits, incoming.lastFourDigits, incomingIsNewer),
+    ...((incomingIsNewer ? incoming.supplementaryCard ?? base.supplementaryCard : base.supplementaryCard ?? incoming.supplementaryCard) !== undefined
+      ? { supplementaryCard: (incomingIsNewer ? incoming.supplementaryCard ?? base.supplementaryCard : base.supplementaryCard ?? incoming.supplementaryCard) as boolean }
+      : {}),
     openedDate: coalesceNullable(base.openedDate, incoming.openedDate, incomingIsNewer),
     biltFirstAnniversary: coalesceNullable(base.biltFirstAnniversary ?? null, incoming.biltFirstAnniversary ?? null, incomingIsNewer),
     biltLegacyElection: coalesceNullable(base.biltLegacyElection ?? null, incoming.biltLegacyElection ?? null, incomingIsNewer),

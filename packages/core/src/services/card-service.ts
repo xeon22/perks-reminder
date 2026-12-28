@@ -32,6 +32,7 @@ export interface StructuredAddCardItem {
   lastFourDigits?: string | null;
   nickname?: string | null;
   playerLabel?: string | null;
+  supplementaryCard?: boolean;
 }
 
 export interface AddCardsServiceInput {
@@ -225,6 +226,7 @@ export async function addCards(
         lastFourDigits: digits,
         nickname: normalizeClearableString(item.nickname) ?? sharedNickname,
         playerLabel: item.playerLabel ?? input.playerLabel ?? null,
+        ...(item.supplementaryCard ? { supplementaryCard: true } : {}),
         annualFeeAmount: catalogCard.annualFeeKnown === false ? null : catalogCard.annualFee,
       });
     }
@@ -320,6 +322,7 @@ export async function updateCard(
     ...(input.lastFourDigits !== undefined
       ? { lastFourDigits: normalizeClearableString(input.lastFourDigits) }
       : {}),
+    ...(input.supplementaryCard !== undefined ? { supplementaryCard: input.supplementaryCard } : {}),
     ...(input.openedDate !== undefined
       ? { openedDate: validateOptionalDate(input.openedDate, 'openedDate') }
       : {}),

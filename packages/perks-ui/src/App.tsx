@@ -6,6 +6,7 @@ import {
   getWallet,
   listImported,
   searchCards,
+  setSupplementaryCard,
   type ImportResult,
   type ImportedCardSummary,
   type SearchResult,
@@ -213,7 +214,21 @@ export default function App() {
       {detail && (
         <CardDetailDialog
           imported={detail.imported}
-          walletCard={detail.walletCard}
+          walletCard={
+            detail.walletCard
+              ? (wallet?.cards.find((c) => c.id === detail.walletCard!.id) ??
+                detail.walletCard)
+              : undefined
+          }
+          onToggleSupplementary={async (next) => {
+            if (!detail.walletCard) return;
+            try {
+              await setSupplementaryCard(detail.walletCard.id, next);
+              await refreshWallet();
+            } catch (e) {
+              setError(describeError(e));
+            }
+          }}
           benefits={
             detail.walletCard
               ? (wallet?.benefitStatuses ?? []).filter(

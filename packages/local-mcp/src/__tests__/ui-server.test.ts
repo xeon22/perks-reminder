@@ -250,6 +250,27 @@ describe('local UI server', () => {
     expect((await repo.exportLedgerV2()).cards).toHaveLength(1);
   });
 
+  it('sets the supplementary card flag when adding and when updating a wallet card', async () => {
+    const server = await start();
+    await repo.upsertImportedCard(makeImportedCard({ id: `card:oc:${GOLD.id}`, cardCatalogKey: `card:oc:${GOLD.id}` }), { actor: 'human', toolName: 't' }, { now: new Date('2026-12-27T12:00:00.000Z') });
+    const added = await request(server, 'POST', '/api/wallet/cards', {
+      headers: json,
+      body: JSON.stringify({ cardCatalogKey: `card:oc:${GOLD.id}`, supplementaryCard: true }),
+    });
+    expect(added.status).toBe(200);
+    const cardId = added.json().cards[0].id;
+    expect((await request(server, 'GET', '/api/wallet', { headers: auth })).json().cards[0].supplementaryCard).toBe(true);
+
+    const off = await request(server, 'POST', '/api/wallet/cards/update', { headers: json, body: JSON.stringify({ cardId, supplementaryCard: false }) });
+    expect(off.status).toBe(200);
+    expect((await request(server, 'GET', '/api/wallet', { headers: auth })).json().cards[0].supplementaryCard).toBe(false);
+
+    const unknown = await request(server, 'POST', '/api/wallet/cards/update', { headers: json, body: JSON.stringify({ cardId: 'nope', supplementaryCard: true }) });
+    expect(unknown.status).toBe(404);
+    const extra = await request(server, 'POST', '/api/wallet/cards/update', { headers: json, body: JSON.stringify({ cardId, nickname: 'x' }) });
+    expect(extra.status).toBe(400);
+  });
+
   it('reports the running version at /api/version (token required)', async () => {
     const { PERKS_REMINDER_VERSION } = await import('@perks-reminder/core');
     const server = await start();

@@ -57,6 +57,11 @@ export function WalletView({
                   {card.issuer} · {card.currency}
                   {card.lastFourDigits ? ` · •••• ${card.lastFourDigits}` : ""}
                 </p>
+                {card.supplementaryCard && (
+                  <ul className="chips" aria-label="Card options">
+                    <li className="chip chip--info">Supplementary card</li>
+                  </ul>
+                )}
                 <p className="card__fee">
                   {card.annualFeeKnown
                     ? formatFee(card.annualFeeAmount, card.currency)

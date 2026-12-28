@@ -82,6 +82,7 @@ export interface WalletCard {
   issuer: string;
   nickname: string | null;
   lastFourDigits: string | null;
+  supplementaryCard?: boolean;
   openedDate: string | null;
   annualFeeAmount: number;
   annualFeeKnown: boolean;
@@ -132,6 +133,7 @@ export interface ImportInput {
   nickname?: string;
   playerLabel?: string;
   lastFourDigits?: string;
+  supplementaryCard?: boolean;
   allowDiscontinued?: boolean;
   expectedRevision?: number;
 }
@@ -214,6 +216,7 @@ export interface AddToWalletInput {
   nickname?: string;
   lastFourDigits?: string;
   openedDate?: string;
+  supplementaryCard?: boolean;
 }
 
 /** Adds an already-imported card to the wallet from the stored record (no OpenCard call). */
@@ -225,6 +228,16 @@ export const addToWallet = (input: AddToWalletInput) =>
   }>("/api/wallet/cards", {
     method: "POST",
     body: JSON.stringify(input),
+  });
+
+/** Turns the supplementary-card flag on or off for a wallet card. */
+export const setSupplementaryCard = (
+  cardId: string,
+  supplementaryCard: boolean,
+) =>
+  request<{ auditId: string; revision: number }>("/api/wallet/cards/update", {
+    method: "POST",
+    body: JSON.stringify({ cardId, supplementaryCard }),
   });
 
 export const getVersion = () => request<{ version: string }>("/api/version");

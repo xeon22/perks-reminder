@@ -108,11 +108,13 @@ export function CardDetailDialog({
   walletCard,
   benefits,
   onClose,
+  onToggleSupplementary,
 }: {
   imported?: ImportedCardSummary;
   walletCard?: WalletCard;
   benefits: WalletBenefit[];
   onClose: () => void;
+  onToggleSupplementary?: (next: boolean) => void;
 }) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
@@ -204,6 +206,17 @@ export function CardDetailDialog({
             </>
           )}
         </dl>
+
+        {walletCard && onToggleSupplementary && (
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={walletCard.supplementaryCard === true}
+              onChange={(e) => onToggleSupplementary(e.target.checked)}
+            />
+            <span>A supplementary card is enabled</span>
+          </label>
+        )}
 
         {benefits.length > 0 && (
           <>

@@ -738,6 +738,7 @@ export class InMemoryLedgerRepository implements LedgerRepository {
         nickname: item.nickname?.trim() || null,
         playerLabel: normalizePlayerLabel(item.playerLabel),
         lastFourDigits: item.lastFourDigits?.trim() || null,
+        ...(item.supplementaryCard ? { supplementaryCard: true } : {}),
         openedDate,
         biltFirstAnniversary: item.biltFirstAnniversary,
         biltLegacyElection: item.biltLegacyElection,
@@ -809,6 +810,7 @@ export class InMemoryLedgerRepository implements LedgerRepository {
       ...(patch.lastFourDigits !== undefined
         ? { lastFourDigits: patch.lastFourDigits?.trim() || null }
         : {}),
+      ...(patch.supplementaryCard !== undefined ? { supplementaryCard: patch.supplementaryCard } : {}),
       ...(patch.biltFirstAnniversary !== undefined ? { biltFirstAnniversary: patch.biltFirstAnniversary } : {}),
       ...(patch.biltLegacyElection !== undefined ? { biltLegacyElection: patch.biltLegacyElection } : {}),
       ...(patch.openedDate !== undefined ? { openedDate: patch.openedDate } : {}),

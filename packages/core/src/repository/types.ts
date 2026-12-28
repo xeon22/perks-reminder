@@ -56,6 +56,7 @@ export interface CreateCardInput {
   lastFourDigits?: string | null;
   nickname?: string | null;
   playerLabel?: string | null;
+  supplementaryCard?: boolean;
   annualFeeAmount?: number | null;
   annualFeeDueDate?: string | null;
   syncKey?: string;
@@ -71,6 +72,7 @@ export interface AppendCardEventInput {
 export interface UpdateCardInput {
   nickname?: string | null;
   playerLabel?: string | null;
+  supplementaryCard?: boolean;
   lastFourDigits?: string | null;
   openedDate?: string | null;
   biltFirstAnniversary?: string | null;

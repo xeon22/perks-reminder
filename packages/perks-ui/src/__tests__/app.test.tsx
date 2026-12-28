@@ -822,3 +822,93 @@ describe("Version footer", () => {
     expect(screen.getByRole("contentinfo")).toBeInTheDocument();
   });
 });
+
+describe("Supplementary card", () => {
+  it("can be set when adding to the wallet, and is sent in the request", async () => {
+    const calls = mockFetch({
+      "GET /api/imported": () => ({ body: { cards: [fullImported] } }),
+      "GET /api/wallet": () => ({
+        body: { ...wallet, isEmpty: true, cards: [], benefitStatuses: [] },
+      }),
+      "POST /api/wallet/cards": () => ({
+        body: {
+          cards: [{ id: "w9", nickname: null }],
+          auditId: "a1",
+          revision: 4,
+        },
+      }),
+    });
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(screen.getByRole("tab", { name: /add a card/i }));
+    await user.click(
+      await screen.findByRole("button", {
+        name: /add example gold card to my wallet/i,
+      }),
+    );
+    const dialog = await screen.findByRole("dialog", {
+      name: /add example gold card/i,
+    });
+    await user.click(
+      within(dialog).getByLabelText(/supplementary card is enabled/i),
+    );
+    await user.click(
+      within(dialog).getByRole("button", { name: /^add to wallet$/i }),
+    );
+    await waitFor(() =>
+      expect(calls.some((c) => c.method === "POST")).toBe(true),
+    );
+    expect(calls.find((c) => c.method === "POST")?.body).toMatchObject({
+      supplementaryCard: true,
+    });
+  });
+
+  it("shows a badge on wallet cards and toggles from the card details", async () => {
+    let flag = true;
+    const calls = mockFetch({
+      "GET /api/imported": () => ({ body: { cards: [] } }),
+      "GET /api/wallet": () => ({
+        body: {
+          ...wallet,
+          cards: wallet.cards.map((c) =>
+            c.id === "w1"
+              ? { ...c, supplementaryCard: flag }
+              : { ...c, supplementaryCard: false },
+          ),
+        },
+      }),
+      "POST /api/wallet/cards/update": (_url, init) => {
+        flag = JSON.parse(String(init?.body)).supplementaryCard;
+        return { body: { card: { id: "w1" }, auditId: "a2", revision: 5 } };
+      },
+    });
+    const user = userEvent.setup();
+    render(<App />);
+    const card = (await screen.findByText("Sapphire (Mark)")).closest(
+      "article",
+    ) as HTMLElement;
+    expect(within(card).getByText(/supplementary card/i)).toBeInTheDocument();
+
+    await user.click(
+      within(card).getByRole("button", { name: /details for sapphire/i }),
+    );
+    const dialog = await screen.findByRole("dialog");
+    const toggle = within(dialog).getByLabelText(
+      /supplementary card is enabled/i,
+    ) as HTMLInputElement;
+    expect(toggle.checked).toBe(true);
+    await user.click(toggle);
+    await waitFor(() =>
+      expect(
+        calls.find((c) => c.path === "/api/wallet/cards/update")?.body,
+      ).toMatchObject({ cardId: "w1", supplementaryCard: false }),
+    );
+    await waitFor(() =>
+      expect(
+        within(screen.getByRole("dialog")).getByLabelText(
+          /supplementary card is enabled/i,
+        ),
+      ).not.toBeChecked(),
+    );
+  });
+});
