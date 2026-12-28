@@ -40,21 +40,74 @@ export function WalletView({
   );
   return (
     <section aria-label="My wallet">
-      <section aria-label="Totals by currency" className="grid grid--cards">
+      <section aria-label="Totals by currency" className="totals">
         {currencies.map((currency) => {
           const t = wallet.totalsByCurrency[currency];
+          const available = t.claimed + t.remaining;
+          const percent =
+            available > 0 ? Math.round((t.claimed / available) * 100) : 0;
+          const net = Math.round(t.netRoi * 100) / 100;
+          const netText =
+            net < 0
+              ? `−${money(-net, currency)}`
+              : net > 0
+                ? `+${money(net, currency)}`
+                : money(0, currency);
           return (
-            <div className="card" key={currency}>
-              <div className="card__body">
-                <h3 className="card__title">{currency}</h3>
-                <p>Remaining {money(t.remaining, currency)}</p>
-                <p className="muted">
-                  Claimed {money(t.claimed, currency)} · Fees{" "}
-                  {money(t.annualFees, currency)} · Net{" "}
-                  {money(t.netRoi, currency)}
-                </p>
+            <section
+              className="summary"
+              key={currency}
+              aria-label={`${currency} totals`}
+            >
+              <header className="summary__head">
+                <span className="summary__currency">{currency}</span>
+                <span className="summary__label">Remaining to claim</span>
+              </header>
+              <p className="summary__amount">{money(t.remaining, currency)}</p>
+              <div
+                className="meter"
+                role="progressbar"
+                aria-label="Claimed so far"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={percent}
+                aria-valuetext={`${percent}% claimed`}
+              >
+                <span
+                  className="meter__fill"
+                  style={{ width: `${percent}%` }}
+                />
               </div>
-            </div>
+              <p className="summary__hint">{percent}% claimed this year</p>
+              <dl className="stats">
+                <div className="stat">
+                  <dt>Claimed</dt>
+                  <dd className="stat__value stat__value--positive">
+                    {money(t.claimed, currency)}
+                  </dd>
+                </div>
+                <div className="stat">
+                  <dt>Fees</dt>
+                  <dd className="stat__value">
+                    {money(t.annualFees, currency)}
+                  </dd>
+                </div>
+                <div className="stat">
+                  <dt>Net</dt>
+                  <dd
+                    className={`stat__value ${
+                      net < 0
+                        ? "stat__value--negative"
+                        : net > 0
+                          ? "stat__value--positive"
+                          : ""
+                    }`}
+                  >
+                    {netText}
+                  </dd>
+                </div>
+              </dl>
+            </section>
           );
         })}
       </section>

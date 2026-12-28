@@ -311,7 +311,11 @@ export function safeHttpsUrl(value: string | null | undefined): string | null {
 /** An unpublished fee is "Fee varies", never $0. */
 export function formatFee(amount: number | null, currency: Currency): string {
   if (amount === null) return "Fee varies";
-  const whole = Number.isInteger(amount) ? String(amount) : amount.toFixed(2);
+  const digits = Number.isInteger(amount) ? 0 : 2;
+  const whole = amount.toLocaleString("en-US", {
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  });
   return `${currency === "CAD" ? "CA$" : "$"}${whole}`;
 }
 

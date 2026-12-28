@@ -117,6 +117,9 @@ describe("helpers", () => {
     expect(formatFee(0, "USD")).toBe("$0");
     expect(formatFee(95, "USD")).toBe("$95");
     expect(formatFee(250, "CAD")).toBe("CA$250");
+    expect(formatFee(1936.95, "USD")).toBe("$1,936.95");
+    expect(formatFee(12000, "CAD")).toBe("CA$12,000");
+    expect(formatFee(1.5, "USD")).toBe("$1.50");
   });
   it("only returns https URLs", () => {
     expect(safeHttpsUrl("https://a.example/x")).toBe("https://a.example/x");
@@ -508,7 +511,7 @@ describe("My wallet and card details", () => {
     render(<App />);
     expect(await screen.findByText("Sapphire (Mark)")).toBeInTheDocument();
     expect(screen.getByText(/•••• 1234/)).toBeInTheDocument();
-    const totals = screen.getByLabelText(/totals/i);
+    const totals = screen.getByRole('region', { name: /totals by currency/i });
     expect(within(totals).getByText(/\$180/)).toBeInTheDocument();
     expect(within(totals).getByText(/CA\$100/)).toBeInTheDocument();
     expect(screen.getByText("$50 hotel credit")).toBeInTheDocument();
@@ -1089,5 +1092,39 @@ describe('Claiming benefits from the wallet', () => {
     await user.click(within(row).getByRole('button', { name: /claim .*hotel credit/i }));
     await user.click(within(row).getByRole('button', { name: /mark fully used/i }));
     expect(await screen.findByRole('alert')).toHaveTextContent(/not found/i);
+  });
+});
+
+describe('Wallet totals panel', () => {
+  it('shows remaining as the headline, claimed progress, and signed net per currency', async () => {
+    mockFetch({
+      'GET /api/imported': () => ({ body: { cards: [] } }),
+      'GET /api/wallet': () => ({ body: wallet }),
+    });
+    render(<App />);
+    const usd = (await screen.findByRole('region', { name: /usd totals/i })) as HTMLElement;
+    expect(within(usd).getByText(/remaining/i)).toBeInTheDocument();
+    expect(within(usd).getByText('$180')).toBeInTheDocument();
+    const bar = within(usd).getByRole('progressbar', { name: /claimed/i });
+    expect(bar).toHaveAttribute('aria-valuenow', '10'); // 20 claimed of 200 available
+    expect(within(usd).getByText('Net')).toBeInTheDocument();
+    expect(within(usd).getByText('−$75')).toHaveClass('stat__value--negative');
+
+    const cad = screen.getByRole('region', { name: /cad totals/i });
+    expect(within(cad).getByText('CA$100')).toBeInTheDocument();
+    expect(within(cad).getByRole('progressbar', { name: /claimed/i })).toHaveAttribute('aria-valuenow', '0');
+  });
+
+  it('marks a positive net and handles a currency with nothing to claim', async () => {
+    mockFetch({
+      'GET /api/imported': () => ({ body: { cards: [] } }),
+      'GET /api/wallet': () => ({
+        body: { ...wallet, totalsByCurrency: { USD: { claimed: 300, remaining: 0, annualFees: 95, netRoi: 205 }, CAD: wallet.totalsByCurrency.CAD } },
+      }),
+    });
+    render(<App />);
+    const usd = await screen.findByRole('region', { name: /usd totals/i });
+    expect(within(usd).getByText('+$205')).toHaveClass('stat__value--positive');
+    expect(within(usd).getByRole('progressbar', { name: /claimed/i })).toHaveAttribute('aria-valuenow', '100');
   });
 });
