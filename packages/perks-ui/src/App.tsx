@@ -6,7 +6,10 @@ import {
   getWallet,
   listImported,
   searchCards,
+  recordBenefitUsage,
   updateWalletCard,
+  type UsageAction,
+  type WalletBenefit,
   type ImportResult,
   type ImportedCardSummary,
   type SearchResult,
@@ -101,6 +104,24 @@ export default function App() {
   };
   const startAdd = (card: ImportedCardSummary) => setAdding(card);
   const closeAdd = useCallback(() => setAdding(null), []);
+  const onRecord = async (
+    benefit: WalletBenefit,
+    action: UsageAction,
+    amount?: number,
+  ): Promise<boolean> => {
+    setError(null);
+    try {
+      const result = await recordBenefitUsage(benefit.id, action, amount);
+      setNotice(
+        `Recorded: ${benefit.description}. Undo with "perks-reminder undo ${result.auditId}".`,
+      );
+      await refreshWallet();
+      return true;
+    } catch (e) {
+      setError(describeError(e));
+      return false;
+    }
+  };
   const closeDetail = useCallback(() => setDetail(null), []);
   const openWalletCard = (card: WalletCard) =>
     setDetail({
@@ -144,9 +165,18 @@ export default function App() {
             {error}
           </p>
         )}
+        {tab === "wallet" && notice && (
+          <p role="status" className="notice">
+            {notice}
+          </p>
+        )}
         {tab === "wallet" &&
           (wallet ? (
-            <WalletView wallet={wallet} onOpen={openWalletCard} />
+            <WalletView
+              wallet={wallet}
+              onOpen={openWalletCard}
+              onRecord={onRecord}
+            />
           ) : (
             !error && <p className="hint">Loading your wallet…</p>
           ))}

@@ -277,6 +277,38 @@ describe('local UI server', () => {
     expect(extra.status).toBe(400);
   });
 
+  it('records benefit usage from the wallet: add, complete, reset, not usable, with validation', async () => {
+    const server = await start();
+    const imported = await request(server, 'POST', '/api/opencard/import', {
+      headers: json,
+      body: JSON.stringify({ openCardId: GOLD.id, addToWallet: true, openedDate: '2026-03-01' }),
+    });
+    expect(imported.status).toBe(200);
+    const statusOf = async () => (await request(server, 'GET', '/api/wallet?status=all', { headers: auth })).json().benefitStatuses.find((b: any) => /travel/i.test(b.description));
+    const before = await statusOf();
+    expect(before).toMatchObject({ usedAmount: 0, maxAmount: 100 });
+    const post = (body: unknown) => request(server, 'POST', '/api/wallet/benefits/usage', { headers: json, body: JSON.stringify(body) });
+
+    expect((await post({ benefitStatusId: before.id, action: 'add', amount: 40 })).status).toBe(200);
+    expect(await statusOf()).toMatchObject({ usedAmount: 40, remainingAmount: 60 });
+    expect((await post({ benefitStatusId: before.id, action: 'add', amount: 10 })).status).toBe(200);
+    expect(await statusOf()).toMatchObject({ usedAmount: 50 });
+    expect((await post({ benefitStatusId: before.id, action: 'complete' })).status).toBe(200);
+    expect(await statusOf()).toMatchObject({ usedAmount: 100, isCompleted: true });
+    const reset = await post({ benefitStatusId: before.id, action: 'reset' });
+    expect(reset.status).toBe(200);
+    expect(reset.json().auditId).toEqual(expect.any(String));
+    expect(await statusOf()).toMatchObject({ usedAmount: 0, isCompleted: false });
+    expect((await post({ benefitStatusId: before.id, action: 'not-usable' })).status).toBe(200);
+    expect(await statusOf()).toMatchObject({ isNotUsable: true });
+
+    expect((await post({ benefitStatusId: before.id, action: 'add' })).status).toBe(400);
+    expect((await post({ benefitStatusId: before.id, action: 'add', amount: -5 })).status).toBe(400);
+    expect((await post({ benefitStatusId: before.id, action: 'explode' })).status).toBe(400);
+    expect((await post({ benefitStatusId: before.id, action: 'reset', extra: 1 })).status).toBe(400);
+    expect((await post({ benefitStatusId: 'nope', action: 'complete' })).status).toBe(404);
+  });
+
   it('reports the running version at /api/version (token required)', async () => {
     const { PERKS_REMINDER_VERSION } = await import('@perks-reminder/core');
     const server = await start();

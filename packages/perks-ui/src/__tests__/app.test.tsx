@@ -1024,3 +1024,70 @@ describe("Supplementary card fee", () => {
     ).toBeInTheDocument();
   });
 });
+
+describe('Claiming benefits from the wallet', () => {
+  const setup = () => {
+    let used = 20;
+    const calls = mockFetch({
+      'GET /api/imported': () => ({ body: { cards: [] } }),
+      'GET /api/wallet': () => ({
+        body: {
+          ...wallet,
+          benefitStatuses: wallet.benefitStatuses.map((b) =>
+            b.id === 's1' ? { ...b, usedAmount: used, remainingAmount: 50 - used, isCompleted: used >= 50 } : b
+          ),
+        },
+      }),
+      'POST /api/wallet/benefits/usage': (_url, init) => {
+        const body = JSON.parse(String(init?.body));
+        if (body.action === 'add') used += body.amount;
+        if (body.action === 'complete') used = 50;
+        if (body.action === 'reset') used = 0;
+        return { body: { auditId: 'audit-77', revision: 9 } };
+      },
+    });
+    return calls;
+  };
+
+  it('adds an amount, marks a benefit fully used, and resets it, refreshing the wallet each time', async () => {
+    const calls = setup();
+    const user = userEvent.setup();
+    render(<App />);
+    const row = (await screen.findByText('$50 hotel credit')).closest('li') as HTMLElement;
+    expect(within(row).getByText(/\$30 left/)).toBeInTheDocument();
+
+    await user.click(within(row).getByRole('button', { name: /claim .*hotel credit/i }));
+    const amount = within(row).getByLabelText(/amount used/i);
+    await user.clear(amount);
+    await user.type(amount, '10');
+    await user.click(within(row).getByRole('button', { name: /^add amount$/i }));
+    await waitFor(() => expect(calls.find((c) => c.path === '/api/wallet/benefits/usage')?.body).toMatchObject({ benefitStatusId: 's1', action: 'add', amount: 10 }));
+    expect(await screen.findByText(/\$20 left/)).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent(/audit-77/);
+
+    const again = (await screen.findByText('$50 hotel credit')).closest('li') as HTMLElement;
+    await user.click(within(again).getByRole('button', { name: /claim .*hotel credit/i }));
+    await user.click(within(again).getByRole('button', { name: /mark fully used/i }));
+    expect(await screen.findByText(/^used$/)).toBeInTheDocument();
+
+    const done = (await screen.findByText('$50 hotel credit')).closest('li') as HTMLElement;
+    await user.click(within(done).getByRole('button', { name: /claim .*hotel credit/i }));
+    await user.click(within(done).getByRole('button', { name: /^reset$/i }));
+    expect(await screen.findByText(/\$50 left/)).toBeInTheDocument();
+    expect(calls.filter((c) => c.path === '/api/wallet/benefits/usage').map((c) => (c.body as any).action)).toEqual(['add', 'complete', 'reset']);
+  });
+
+  it('shows an error and keeps the controls when recording fails', async () => {
+    mockFetch({
+      'GET /api/imported': () => ({ body: { cards: [] } }),
+      'GET /api/wallet': () => ({ body: wallet }),
+      'POST /api/wallet/benefits/usage': () => ({ status: 404, body: { error: { code: 'NOT_FOUND', message: 'Benefit status not found.' } } }),
+    });
+    const user = userEvent.setup();
+    render(<App />);
+    const row = (await screen.findByText('$50 hotel credit')).closest('li') as HTMLElement;
+    await user.click(within(row).getByRole('button', { name: /claim .*hotel credit/i }));
+    await user.click(within(row).getByRole('button', { name: /mark fully used/i }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/not found/i);
+  });
+});

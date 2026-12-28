@@ -409,3 +409,26 @@ details .grid {
   gap: 8px;
   align-items: center;
 }
+
+.benefit {
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+}
+.benefit > span:first-child {
+  flex: 1;
+}
+.benefit__panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 0 4px;
+}
+.benefit__panel .row {
+  flex-wrap: wrap;
+}
+.list li {
+  flex-wrap: wrap;
+}

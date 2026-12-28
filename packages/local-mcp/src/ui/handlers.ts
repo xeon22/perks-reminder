@@ -7,6 +7,7 @@ import {
   addCards,
   updateCard,
   getWalletSummary,
+  setBenefitUsage,
   importOpenCardCard,
   isPerksCoreError,
   listImportedCards,
@@ -63,6 +64,20 @@ const UpdateWalletCardBodySchema = z
     supplementaryCardFee: z.number().finite().nonnegative().max(100000).optional(),
   })
   .strict();
+
+const WalletStatusSchema = z.enum(['open', 'completed', 'ignored', 'all']);
+
+const BenefitUsageBodySchema = z
+  .object({
+    benefitStatusId: z.string().min(1).max(200),
+    action: z.enum(['add', 'complete', 'reset', 'not-usable']),
+    amount: z.number().finite().positive().max(1_000_000).optional(),
+  })
+  .strict()
+  .refine((body) => (body.action === 'add') === (body.amount !== undefined), {
+    message: 'amount is required for "add" and not allowed for other actions.',
+    path: ['amount'],
+  });
 
 const STATUS_BY_CODE: Record<string, number> = {
   [PerksErrorCode.VALIDATION_ERROR]: 400,
@@ -217,6 +232,21 @@ export async function handleApi(
       return true;
     }
 
+    if (method === 'POST' && url.pathname === '/api/wallet/benefits/usage') {
+      const { benefitStatusId, action, amount } = BenefitUsageBodySchema.parse(await readJsonBody(req));
+      const result = await setBenefitUsage(ctx.repo, ctx.getCatalog(), {
+        benefitStatusId,
+        ...(action === 'add' ? { addAmount: amount } : {}),
+        ...(action === 'complete' ? { markComplete: true } : {}),
+        ...(action === 'reset' ? { markUnused: true } : {}),
+        ...(action === 'not-usable' ? { markNotUsable: true } : {}),
+        audit: { actor: 'human', toolName: 'set_benefit_usage', clientName: 'perks-ui' },
+        now: ctx.now(),
+      });
+      sendJson(res, 200, { auditId: result.auditId, revision: result.revision });
+      return true;
+    }
+
     if (method === 'POST' && url.pathname === '/api/wallet/cards/update') {
       const body = UpdateWalletCardBodySchema.parse(await readJsonBody(req));
       sendJson(
@@ -242,7 +272,11 @@ export async function handleApi(
     }
 
     if (method === 'GET' && url.pathname === '/api/wallet') {
-      sendJson(res, 200, await getWalletSummary(ctx.repo, ctx.getCatalog(), { now: ctx.now() }));
+      sendJson(res, 200, await getWalletSummary(ctx.repo, ctx.getCatalog(), {
+          now: ctx.now(),
+          // The UI asks for status=all so used and not-usable benefits stay visible and can be reset.
+          status: WalletStatusSchema.parse(url.searchParams.get('status') ?? 'open'),
+        }));
       return true;
     }
 

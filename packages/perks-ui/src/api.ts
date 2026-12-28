@@ -101,6 +101,7 @@ export interface WalletBenefit {
   usedAmount: number;
   remainingAmount: number;
   isCompleted: boolean;
+  isNotUsable?: boolean;
   cycleEndDate: string;
   daysUntilCycleEnd: number;
 }
@@ -244,6 +245,23 @@ export const updateWalletCard = (
     body: JSON.stringify({ cardId, ...patch }),
   });
 
+export type UsageAction = "add" | "complete" | "reset" | "not-usable";
+
+/** Records progress on a benefit: add an amount, mark it fully used, reset it, or mark it not usable. */
+export const recordBenefitUsage = (
+  benefitStatusId: string,
+  action: UsageAction,
+  amount?: number,
+) =>
+  request<{ auditId: string; revision: number }>("/api/wallet/benefits/usage", {
+    method: "POST",
+    body: JSON.stringify({
+      benefitStatusId,
+      action,
+      ...(amount !== undefined ? { amount } : {}),
+    }),
+  });
+
 /** What a wallet card costs per year, with the supplementary part broken out. */
 export function describeWalletFee(card: WalletCard): {
   total: string;
@@ -274,7 +292,8 @@ export const getVersion = () => request<{ version: string }>("/api/version");
 export const listImported = () =>
   request<{ cards: ImportedCardSummary[] }>("/api/imported");
 
-export const getWallet = () => request<Wallet>("/api/wallet");
+export const getWallet = () =>
+  request<Wallet>("/api/wallet?status=all");
 
 /** Returns the URL only when it is a plain https URL, otherwise null. */
 export function safeHttpsUrl(value: string | null | undefined): string | null {

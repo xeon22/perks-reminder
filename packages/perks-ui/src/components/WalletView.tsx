@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 lifan-builds and contributors. Perks Reminder; Section 7 attribution terms in ATTRIBUTION.md.
+import { BenefitRow } from "./BenefitRow";
 import {
   describeWalletFee,
   formatFee,
   type Currency,
   type Wallet,
+  type UsageAction,
+  type WalletBenefit,
   type WalletCard,
 } from "../api";
 
@@ -14,9 +17,15 @@ const money = (amount: number, currency: Currency) =>
 export function WalletView({
   wallet,
   onOpen,
+  onRecord,
 }: {
   wallet: Wallet;
   onOpen: (card: WalletCard) => void;
+  onRecord: (
+    benefit: WalletBenefit,
+    action: UsageAction,
+    amount?: number,
+  ) => Promise<boolean>;
 }) {
   if (wallet.isEmpty || wallet.cards.length === 0) {
     return (
@@ -74,14 +83,12 @@ export function WalletView({
                 )}
                 <ul className="list">
                   {benefits.map((b) => (
-                    <li key={b.id}>
-                      <span>{b.description}</span>
-                      <span className="muted">
-                        {b.isCompleted
-                          ? "used"
-                          : `${money(b.remainingAmount, card.currency)} left`}
-                      </span>
-                    </li>
+                    <BenefitRow
+                      key={b.id}
+                      benefit={b}
+                      currency={card.currency}
+                      onRecord={onRecord}
+                    />
                   ))}
                 </ul>
                 <button
