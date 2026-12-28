@@ -34,9 +34,17 @@ jobs:
 
       - name: Validate Kubernetes manifests
         # kubectl --dry-run=client needs a cluster for API discovery; kubeconform validates offline.
+        # Schemas are downloaded from GitHub, so retry; custom resources have no published schema here.
         run: |
-          docker run --rm -v "$PWD/deploy/kubernetes:/manifests:ro" ghcr.io/yannh/kubeconform:latest \
-            -strict -ignore-missing-schemas -summary /manifests
+          for attempt in 1 2 3; do
+            if docker run --rm -v "$PWD/deploy/kubernetes:/manifests:ro" ghcr.io/yannh/kubeconform:latest \
+              -strict -ignore-missing-schemas -skip CloudflareExposure -summary /manifests; then
+              exit 0
+            fi
+            echo "kubeconform attempt ${attempt} failed; retrying"
+            sleep 10
+          done
+          exit 1
 
       - name: Log in to ghcr.io
         uses: docker/login-action@v3
