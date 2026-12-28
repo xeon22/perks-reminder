@@ -1,9 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 lifan-builds and contributors. Perks Reminder; Section 7 attribution terms in ATTRIBUTION.md.
-import { useEffect, useRef } from 'react';
-import { formatFee, safeHttpsUrl, type ImportedCardSummary, type WalletBenefit, type WalletCard } from '../api';
-import { CardImageWell } from './CardImageWell';
-import { ExternalLink } from './ExternalLink';
+import { useEffect, useRef } from "react";
+import {
+  formatFee,
+  safeHttpsUrl,
+  type ImportedCardSummary,
+  type WalletBenefit,
+  type WalletCard,
+} from "../api";
+import { CardImageWell } from "./CardImageWell";
+import { ExternalLink } from "./ExternalLink";
 
 /** Details for an imported card, a wallet card, or both. */
 export function CardDetailDialog({
@@ -21,21 +27,34 @@ export function CardDetailDialog({
   useEffect(() => {
     headingRef.current?.focus();
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
+      if (event.key === "Escape") onClose();
     };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
   }, [onClose]);
 
-  const name = imported?.name ?? walletCard?.displayName ?? 'Card';
-  const currency = imported?.currency ?? walletCard?.currency ?? 'USD';
+  const name = imported?.name ?? walletCard?.displayName ?? "Card";
+  const currency = imported?.currency ?? walletCard?.currency ?? "USD";
   const sources = (imported?.sources ?? []).filter((url) => safeHttpsUrl(url));
 
   return (
-    <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="dialog" role="dialog" aria-modal="true" aria-labelledby="detail-title">
+    <div
+      className="overlay"
+      onMouseDown={(e) => e.target === e.currentTarget && onClose()}
+    >
+      <div
+        className="dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="detail-title"
+      >
         <header className="dialog__head">
-          {imported && <CardImageWell imageUrl={imported.imageUrl} issuer={imported.issuer} />}
+          {imported && (
+            <CardImageWell
+              imageUrl={imported.imageUrl}
+              issuer={imported.issuer}
+            />
+          )}
           <div style={{ flex: 1 }}>
             <h2 id="detail-title" tabIndex={-1} ref={headingRef}>
               {name}
@@ -44,7 +63,12 @@ export function CardDetailDialog({
               {imported?.issuer ?? walletCard?.issuer} · {currency}
             </p>
           </div>
-          <button type="button" className="btn btn--ghost" onClick={onClose} aria-label="Close">
+          <button
+            type="button"
+            className="btn btn--ghost"
+            onClick={onClose}
+            aria-label="Close"
+          >
             ✕
           </button>
         </header>
@@ -56,7 +80,7 @@ export function CardDetailDialog({
               ? formatFee(imported.annualFee, imported.currency)
               : walletCard?.annualFeeKnown
                 ? formatFee(walletCard.annualFeeAmount, walletCard.currency)
-                : 'Fee varies'}
+                : "Fee varies"}
           </dd>
           {walletCard?.openedDate && (
             <>
@@ -73,7 +97,13 @@ export function CardDetailDialog({
           {imported && (
             <>
               <dt>Issuer page</dt>
-              <dd>{safeHttpsUrl(imported.sourceUrl) ? <ExternalLink url={imported.sourceUrl} /> : 'Not published'}</dd>
+              <dd>
+                {safeHttpsUrl(imported.sourceUrl) ? (
+                  <ExternalLink url={imported.sourceUrl} />
+                ) : (
+                  "Not published"
+                )}
+              </dd>
               <dt>OpenCard record</dt>
               <dd>
                 <ExternalLink url={imported.openCardUrl} />
@@ -92,7 +122,9 @@ export function CardDetailDialog({
                 <li key={b.id}>
                   <span>{b.description}</span>
                   <span className="muted">
-                    {formatFee(b.usedAmount, currency)} of {formatFee(b.maxAmount, currency)} used · resets {b.cycleEndDate}
+                    {formatFee(b.usedAmount, currency)} of{" "}
+                    {formatFee(b.maxAmount, currency)} used · resets{" "}
+                    {b.cycleEndDate}
                   </span>
                 </li>
               ))}
@@ -104,14 +136,18 @@ export function CardDetailDialog({
           <>
             <h3>Tracked credits ({imported.benefits?.length ?? 0})</h3>
             {(imported.benefits ?? []).length === 0 ? (
-              <p className="hint">Nothing on this card has a single clear amount and schedule, so no credits are tracked.</p>
+              <p className="hint">
+                Nothing on this card has a single clear amount and schedule, so
+                no credits are tracked.
+              </p>
             ) : (
               <ul className="list">
                 {(imported.benefits ?? []).map((b) => (
                   <li key={b.catalogKey}>
                     <span>{b.description}</span>
                     <span className="muted">
-                      {formatFee(b.maxAmount, imported.currency)} {b.frequency.toLowerCase()}
+                      {formatFee(b.maxAmount, imported.currency)}{" "}
+                      {b.frequency.toLowerCase()}
                     </span>
                   </li>
                 ))}
@@ -125,7 +161,9 @@ export function CardDetailDialog({
                   {(imported.notes ?? []).map((n) => (
                     <li key={n.id}>
                       <strong>{n.title}</strong>
-                      {n.description && <span className="muted">{n.description}</span>}
+                      {n.description && (
+                        <span className="muted">{n.description}</span>
+                      )}
                     </li>
                   ))}
                 </ul>
@@ -145,7 +183,9 @@ export function CardDetailDialog({
               </>
             )}
             <p className="muted">
-              Data from OpenCard DB ({imported.provenance.license ?? 'CC BY 4.0'}). Verify details with the issuer before relying on them.
+              Data from OpenCard DB (
+              {imported.provenance.license ?? "CC BY 4.0"}). Verify details with
+              the issuer before relying on them.
             </p>
           </>
         )}

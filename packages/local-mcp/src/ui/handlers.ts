@@ -4,6 +4,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { z } from 'zod';
 import {
+  addCards,
   getWalletSummary,
   importOpenCardCard,
   isPerksCoreError,
@@ -36,6 +37,16 @@ const ImportBodySchema = z
     lastFourDigits: z.string().max(5).optional(),
     allowDiscontinued: z.boolean().optional(),
     expectedRevision: z.number().int().nonnegative().optional(),
+  })
+  .strict();
+
+const AddToWalletBodySchema = z
+  .object({
+    cardCatalogKey: z.string().min(1).max(200),
+    openedDate: z.string().max(10).optional(),
+    nickname: z.string().max(80).optional(),
+    playerLabel: z.string().max(40).optional(),
+    lastFourDigits: z.string().max(5).optional(),
   })
   .strict();
 
@@ -171,6 +182,21 @@ export async function handleApi(
         await importOpenCardCard(ctx.repo, ctx.getCatalog(), ctx.openCard, {
           ...body,
           audit: { actor: 'human', toolName: 'import_card', clientName: 'perks-ui' },
+          now: ctx.now(),
+        })
+      );
+      return true;
+    }
+
+    if (method === 'POST' && url.pathname === '/api/wallet/cards') {
+      // Uses the stored record only; no OpenCard call, so it works when OpenCard is unreachable.
+      const { cardCatalogKey, ...fields } = AddToWalletBodySchema.parse(await readJsonBody(req));
+      sendJson(
+        res,
+        200,
+        await addCards(ctx.repo, ctx.getCatalog(), {
+          cards: [{ cardCatalogKey, ...fields }],
+          audit: { actor: 'human', toolName: 'add_cards', clientName: 'perks-ui' },
           now: ctx.now(),
         })
       );

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 lifan-builds and contributors. Perks Reminder; Section 7 attribution terms in ATTRIBUTION.md.
 
-export type Currency = 'USD' | 'CAD';
+export type Currency = "USD" | "CAD";
 
 export interface SearchResult {
   id: string;
@@ -41,8 +41,18 @@ export interface ImportedCardSummary {
   provenance: { lastVerified: string; attribution?: string; license?: string };
   trackedCount?: number;
   skippedCount?: number;
-  benefits?: Array<{ catalogKey: string; description: string; maxAmount: number; frequency: string }>;
-  notes?: Array<{ id: string; title: string; category: string; description: string }>;
+  benefits?: Array<{
+    catalogKey: string;
+    description: string;
+    maxAmount: number;
+    frequency: string;
+  }>;
+  notes?: Array<{
+    id: string;
+    title: string;
+    category: string;
+    description: string;
+  }>;
 }
 
 export interface WalletCard {
@@ -89,7 +99,7 @@ export interface Wallet {
 
 export interface Preview {
   revision: number;
-  wouldChange: 'created' | 'updated' | 'unchanged';
+  wouldChange: "created" | "updated" | "unchanged";
   alreadyImported: boolean;
   card: ImportedCardSummary;
   trackedBenefits: TrackedBenefit[];
@@ -108,7 +118,7 @@ export interface ImportInput {
 }
 
 export interface ImportResult {
-  change: 'created' | 'updated' | 'unchanged';
+  change: "created" | "updated" | "unchanged";
   card: ImportedCardSummary;
   trackedBenefits: TrackedBenefit[];
   skipped: SkippedBenefit[];
@@ -120,10 +130,10 @@ export class ApiError extends Error {
   constructor(
     readonly status: number,
     readonly code: string,
-    message: string
+    message: string,
   ) {
     super(message);
-    this.name = 'ApiError';
+    this.name = "ApiError";
   }
 }
 
@@ -132,10 +142,17 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   try {
     response = await fetch(path, {
       ...init,
-      headers: { Accept: 'application/json', ...(init?.body ? { 'Content-Type': 'application/json' } : {}) },
+      headers: {
+        Accept: "application/json",
+        ...(init?.body ? { "Content-Type": "application/json" } : {}),
+      },
     });
   } catch {
-    throw new ApiError(0, 'NETWORK', 'Could not reach the Perks Reminder server.');
+    throw new ApiError(
+      0,
+      "NETWORK",
+      "Could not reach the Perks Reminder server.",
+    );
   }
   let body: unknown = null;
   try {
@@ -144,34 +161,66 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     // Non-JSON bodies are reported through the status below.
   }
   if (!response.ok) {
-    const error = (body as { error?: { code?: string; message?: string } } | null)?.error;
+    const error = (
+      body as { error?: { code?: string; message?: string } } | null
+    )?.error;
     throw new ApiError(
       response.status,
-      error?.code ?? 'HTTP_ERROR',
-      error?.message ?? (response.status === 401 ? 'Session expired. Reopen the URL printed by "perks-reminder ui".' : `Request failed (HTTP ${response.status}).`)
+      error?.code ?? "HTTP_ERROR",
+      error?.message ??
+        (response.status === 401
+          ? 'Session expired. Reopen the URL printed by "perks-reminder ui".'
+          : `Request failed (HTTP ${response.status}).`),
     );
   }
   return body as T;
 }
 
-export const searchCards = (q: string, country?: 'us' | 'ca') =>
-  request<{ results: SearchResult[] }>(`/api/opencard/search?q=${encodeURIComponent(q)}${country ? `&country=${country}` : ''}`);
+export const searchCards = (q: string, country?: "us" | "ca") =>
+  request<{ results: SearchResult[] }>(
+    `/api/opencard/search?q=${encodeURIComponent(q)}${country ? `&country=${country}` : ""}`,
+  );
 
-export const previewCard = (id: string) => request<Preview>(`/api/opencard/preview?id=${encodeURIComponent(id)}`);
+export const previewCard = (id: string) =>
+  request<Preview>(`/api/opencard/preview?id=${encodeURIComponent(id)}`);
 
 export const importCard = (input: ImportInput) =>
-  request<ImportResult>('/api/opencard/import', { method: 'POST', body: JSON.stringify(input) });
+  request<ImportResult>("/api/opencard/import", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
 
-export const listImported = () => request<{ cards: ImportedCardSummary[] }>('/api/imported');
+export interface AddToWalletInput {
+  cardCatalogKey: string;
+  nickname?: string;
+  lastFourDigits?: string;
+  openedDate?: string;
+}
 
-export const getWallet = () => request<Wallet>('/api/wallet');
+/** Adds an already-imported card to the wallet from the stored record (no OpenCard call). */
+export const addToWallet = (input: AddToWalletInput) =>
+  request<{
+    cards: Array<{ id: string; nickname: string | null }>;
+    auditId: string;
+    revision: number;
+  }>("/api/wallet/cards", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+
+export const listImported = () =>
+  request<{ cards: ImportedCardSummary[] }>("/api/imported");
+
+export const getWallet = () => request<Wallet>("/api/wallet");
 
 /** Returns the URL only when it is a plain https URL, otherwise null. */
 export function safeHttpsUrl(value: string | null | undefined): string | null {
   if (!value) return null;
   try {
     const url = new URL(value);
-    return url.protocol === 'https:' && !url.username && !url.password ? url.toString() : null;
+    return url.protocol === "https:" && !url.username && !url.password
+      ? url.toString()
+      : null;
   } catch {
     return null;
   }
@@ -179,24 +228,26 @@ export function safeHttpsUrl(value: string | null | undefined): string | null {
 
 /** An unpublished fee is "Fee varies", never $0. */
 export function formatFee(amount: number | null, currency: Currency): string {
-  if (amount === null) return 'Fee varies';
+  if (amount === null) return "Fee varies";
   const whole = Number.isInteger(amount) ? String(amount) : amount.toFixed(2);
-  return `${currency === 'CAD' ? 'CA$' : '$'}${whole}`;
+  return `${currency === "CAD" ? "CA$" : "$"}${whole}`;
 }
 
 export function describeError(error: unknown): string {
-  if (!(error instanceof ApiError)) return 'Something went wrong. Try again.';
+  if (!(error instanceof ApiError)) return "Something went wrong. Try again.";
   switch (error.code) {
-    case 'CONFLICT_REVISION':
-      return 'The ledger changed while you were working (another window or the CLI). Reload and retry.';
-    case 'ALREADY_IN_CATALOG': {
+    case "CONFLICT_REVISION":
+      return "The ledger changed while you were working (another window or the CLI). Reload and retry.";
+    case "ALREADY_IN_CATALOG": {
       const key = /as (card:[^\s;]+)/.exec(error.message)?.[1];
-      return `This card is already in the catalog${key ? ` as ${key}` : ''}. Add it from your wallet instead of importing.`;
+      return `This card is already in the catalog${key ? ` as ${key}` : ""}. Add it from your wallet instead of importing.`;
     }
-    case 'RATE_LIMITED':
+    case "RATE_LIMITED":
       return error.message;
-    case 'EXTERNAL_SERVICE_ERROR':
-      return error.message.includes('unavailable') ? error.message : `OpenCard unavailable: ${error.message}`;
+    case "EXTERNAL_SERVICE_ERROR":
+      return error.message.includes("unavailable")
+        ? error.message
+        : `OpenCard unavailable: ${error.message}`;
     default:
       return error.message;
   }

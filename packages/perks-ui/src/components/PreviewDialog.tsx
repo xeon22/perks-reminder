@@ -1,9 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 lifan-builds and contributors. Perks Reminder; Section 7 attribution terms in ATTRIBUTION.md.
-import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { describeError, formatFee, importCard, previewCard, safeHttpsUrl, type ImportInput, type ImportResult, type Preview } from '../api';
-import { CardImageWell } from './CardImageWell';
-import { ExternalLink } from './ExternalLink';
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import {
+  describeError,
+  formatFee,
+  importCard,
+  previewCard,
+  safeHttpsUrl,
+  type ImportInput,
+  type ImportResult,
+  type Preview,
+} from "../api";
+import { CardImageWell } from "./CardImageWell";
+import { ExternalLink } from "./ExternalLink";
 
 export function PreviewDialog({
   openCardId,
@@ -18,16 +27,16 @@ export function PreviewDialog({
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [addToWallet, setAddToWallet] = useState(false);
-  const [nickname, setNickname] = useState('');
-  const [last4, setLast4] = useState('');
-  const [opened, setOpened] = useState('');
+  const [nickname, setNickname] = useState("");
+  const [last4, setLast4] = useState("");
+  const [opened, setOpened] = useState("");
   const headingRef = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
     let live = true;
     previewCard(openCardId).then(
       (value) => live && setPreview(value),
-      (e) => live && setError(describeError(e))
+      (e) => live && setError(describeError(e)),
     );
     return () => {
       live = false;
@@ -37,17 +46,20 @@ export function PreviewDialog({
   useEffect(() => {
     headingRef.current?.focus();
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
+      if (event.key === "Escape") onClose();
     };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
   }, [onClose]);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     setSaving(true);
     setError(null);
-    const input: ImportInput = { openCardId, ...(preview ? { expectedRevision: preview.revision } : {}) };
+    const input: ImportInput = {
+      openCardId,
+      ...(preview ? { expectedRevision: preview.revision } : {}),
+    };
     if (addToWallet) {
       input.addToWallet = true;
       if (nickname.trim()) input.nickname = nickname.trim();
@@ -64,21 +76,37 @@ export function PreviewDialog({
 
   const card = preview?.card;
   return (
-    <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="dialog" role="dialog" aria-modal="true" aria-labelledby="preview-title">
+    <div
+      className="overlay"
+      onMouseDown={(e) => e.target === e.currentTarget && onClose()}
+    >
+      <div
+        className="dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="preview-title"
+      >
         <header className="dialog__head">
-          {card && <CardImageWell imageUrl={card.imageUrl} issuer={card.issuer} />}
+          {card && (
+            <CardImageWell imageUrl={card.imageUrl} issuer={card.issuer} />
+          )}
           <div>
             <h2 id="preview-title" tabIndex={-1} ref={headingRef}>
-              {card ? card.name : 'Loading card…'}
+              {card ? card.name : "Loading card…"}
             </h2>
             {card && (
               <p className="card__meta">
-                {card.issuer} · {card.currency} · verified {card.provenance.lastVerified}
+                {card.issuer} · {card.currency} · verified{" "}
+                {card.provenance.lastVerified}
               </p>
             )}
           </div>
-          <button type="button" className="btn btn--ghost" onClick={onClose} aria-label="Close">
+          <button
+            type="button"
+            className="btn btn--ghost"
+            onClick={onClose}
+            aria-label="Close"
+          >
             ✕
           </button>
         </header>
@@ -95,7 +123,13 @@ export function PreviewDialog({
               <dt>Annual fee</dt>
               <dd>{formatFee(card.annualFee, card.currency)}</dd>
               <dt>Issuer page</dt>
-              <dd>{safeHttpsUrl(card.sourceUrl) ? <ExternalLink url={card.sourceUrl} /> : 'Not published'}</dd>
+              <dd>
+                {safeHttpsUrl(card.sourceUrl) ? (
+                  <ExternalLink url={card.sourceUrl} />
+                ) : (
+                  "Not published"
+                )}
+              </dd>
               <dt>OpenCard record</dt>
               <dd>
                 <ExternalLink url={card.openCardUrl} />
@@ -104,14 +138,18 @@ export function PreviewDialog({
 
             <h3>Tracked credits ({preview.trackedBenefits.length})</h3>
             {preview.trackedBenefits.length === 0 ? (
-              <p className="hint">Nothing here has a single clear amount and schedule, so nothing will be tracked automatically.</p>
+              <p className="hint">
+                Nothing here has a single clear amount and schedule, so nothing
+                will be tracked automatically.
+              </p>
             ) : (
               <ul className="list">
                 {preview.trackedBenefits.map((b) => (
                   <li key={b.catalogKey}>
                     <span>{b.description}</span>
                     <span className="muted">
-                      {formatFee(b.maxAmount, card.currency)} {b.frequency.toLowerCase()}
+                      {formatFee(b.maxAmount, card.currency)}{" "}
+                      {b.frequency.toLowerCase()}
                     </span>
                   </li>
                 ))}
@@ -130,7 +168,8 @@ export function PreviewDialog({
               </ul>
             </details>
 
-            {(card.sources ?? []).filter((url) => safeHttpsUrl(url)).length > 0 && (
+            {(card.sources ?? []).filter((url) => safeHttpsUrl(url)).length >
+              0 && (
               <details>
                 <summary>Sources</summary>
                 <ul className="list">
@@ -144,7 +183,11 @@ export function PreviewDialog({
             )}
 
             <label className="check">
-              <input type="checkbox" checked={addToWallet} onChange={(e) => setAddToWallet(e.target.checked)} />
+              <input
+                type="checkbox"
+                checked={addToWallet}
+                onChange={(e) => setAddToWallet(e.target.checked)}
+              />
               <span>Add to my wallet</span>
             </label>
             <details>
@@ -152,25 +195,46 @@ export function PreviewDialog({
               <div className="grid">
                 <label className="field">
                   <span>Nickname</span>
-                  <input value={nickname} maxLength={80} onChange={(e) => setNickname(e.target.value)} />
+                  <input
+                    value={nickname}
+                    maxLength={80}
+                    onChange={(e) => setNickname(e.target.value)}
+                  />
                 </label>
                 <label className="field">
                   <span>Last 4 (or 5) digits</span>
-                  <input value={last4} inputMode="numeric" maxLength={5} onChange={(e) => setLast4(e.target.value.replace(/\D/g, ''))} />
+                  <input
+                    value={last4}
+                    inputMode="numeric"
+                    maxLength={5}
+                    onChange={(e) =>
+                      setLast4(e.target.value.replace(/\D/g, ""))
+                    }
+                  />
                 </label>
                 <label className="field">
                   <span>Opened (month and year)</span>
-                  <input type="month" value={opened} onChange={(e) => setOpened(e.target.value)} />
+                  <input
+                    type="month"
+                    value={opened}
+                    onChange={(e) => setOpened(e.target.value)}
+                  />
                 </label>
               </div>
-              <p className="hint">Saved only when "Add to my wallet" is checked.</p>
+              <p className="hint">
+                Saved only when "Add to my wallet" is checked.
+              </p>
             </details>
 
             <div className="dialog__foot">
               <button type="button" className="btn" onClick={onClose}>
                 Cancel
               </button>
-              <button type="submit" className="btn btn--primary" disabled={saving}>
+              <button
+                type="submit"
+                className="btn btn--primary"
+                disabled={saving}
+              >
                 Import
               </button>
             </div>

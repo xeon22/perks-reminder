@@ -224,6 +224,32 @@ describe('local UI server', () => {
     expect(wallet.json().totalsByCurrency.CAD.annualFees).toBe(250);
   });
 
+  it('adds an already-imported card to the wallet without contacting OpenCard', async () => {
+    const offline = fakePort({
+      async getCard() {
+        throw new PerksCoreError(PerksErrorCode.EXTERNAL_SERVICE_ERROR, 'OpenCard is down.');
+      },
+    });
+    const server = await start({ openCard: offline });
+    await repo.upsertImportedCard(makeImportedCard({ id: `card:oc:${GOLD.id}`, cardCatalogKey: `card:oc:${GOLD.id}` }), { actor: 'human', toolName: 't' }, { now: new Date('2026-12-27T12:00:00.000Z') });
+
+    const res = await request(server, 'POST', '/api/wallet/cards', {
+      headers: json,
+      body: JSON.stringify({ cardCatalogKey: `card:oc:${GOLD.id}`, nickname: 'Travel', lastFourDigits: '1234', openedDate: '2026-03-01' }),
+    });
+    expect(res.status).toBe(200);
+    expect(res.json()).toMatchObject({ cards: [{ nickname: 'Travel', lastFourDigits: '1234' }] });
+    expect(res.json().auditId).toEqual(expect.any(String));
+    expect((await repo.exportLedgerV2()).cards).toHaveLength(1);
+
+    const unknown = await request(server, 'POST', '/api/wallet/cards', { headers: json, body: JSON.stringify({ cardCatalogKey: 'card:oc:does-not-exist' }) });
+    expect(unknown.status).toBeGreaterThanOrEqual(400);
+    expect(unknown.status).toBeLessThan(500);
+    const extra = await request(server, 'POST', '/api/wallet/cards', { headers: json, body: JSON.stringify({ cardCatalogKey: `card:oc:${GOLD.id}`, bogus: 1 }) });
+    expect(extra.status).toBe(400);
+    expect((await repo.exportLedgerV2()).cards).toHaveLength(1);
+  });
+
   it('previews an import without writing, including skipped reasons', async () => {
     const server = await start();
     const before = await repo.getRevision();

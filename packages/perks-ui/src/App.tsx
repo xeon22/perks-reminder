@@ -12,6 +12,7 @@ import {
   type Wallet,
   type WalletCard,
 } from "./api";
+import { AddToWalletDialog } from "./components/AddToWalletDialog";
 import { CardDetailDialog } from "./components/CardDetailDialog";
 import { WalletView } from "./components/WalletView";
 import { Footer } from "./components/Footer";
@@ -30,6 +31,7 @@ export default function App() {
   const [imported, setImported] = useState<ImportedCardSummary[]>([]);
   const [tab, setTab] = useState<"wallet" | "add">("wallet");
   const [wallet, setWallet] = useState<Wallet | null>(null);
+  const [adding, setAdding] = useState<ImportedCardSummary | null>(null);
   const [detail, setDetail] = useState<{
     imported?: ImportedCardSummary;
     walletCard?: WalletCard;
@@ -89,6 +91,15 @@ export default function App() {
   };
 
   const closePreview = useCallback(() => setPreviewId(null), []);
+  const onAdded = async (card: ImportedCardSummary, auditId: string) => {
+    setAdding(null);
+    setNotice(
+      `Added ${card.name} to your wallet. Undo with "perks-reminder undo ${auditId}".`,
+    );
+    await refreshWallet();
+  };
+  const startAdd = (card: ImportedCardSummary) => setAdding(card);
+  const closeAdd = useCallback(() => setAdding(null), []);
   const closeDetail = useCallback(() => setDetail(null), []);
   const openWalletCard = (card: WalletCard) =>
     setDetail({
@@ -166,6 +177,12 @@ export default function App() {
                     result={result}
                     query={lastQuery}
                     onPreview={setPreviewId}
+                    onAdd={(openCardId) => {
+                      const card = imported.find(
+                        (c) => c.cardCatalogKey === `card:oc:${openCardId}`,
+                      );
+                      if (card) startAdd(card);
+                    }}
                   />
                 ))}
               </section>
@@ -174,6 +191,7 @@ export default function App() {
             <ImportedList
               cards={imported}
               onOpen={(card) => setDetail({ imported: card })}
+              onAdd={startAdd}
             />
           </>
         )}
@@ -185,6 +203,9 @@ export default function App() {
           onClose={closePreview}
           onImported={onImported}
         />
+      )}
+      {adding && (
+        <AddToWalletDialog card={adding} onClose={closeAdd} onAdded={onAdded} />
       )}
       {detail && (
         <CardDetailDialog

@@ -1,34 +1,48 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 lifan-builds and contributors. Perks Reminder; Section 7 attribution terms in ATTRIBUTION.md.
-import { render, screen, waitFor, within } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import App from '../App';
-import { formatFee, safeHttpsUrl } from '../api';
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import App from "../App";
+import { formatFee, safeHttpsUrl } from "../api";
 
-type Handler = (url: URL, init?: RequestInit) => { status?: number; body: unknown };
+type Handler = (
+  url: URL,
+  init?: RequestInit,
+) => { status?: number; body: unknown };
 
 function mockFetch(handlers: Record<string, Handler>) {
   const calls: Array<{ method: string; path: string; body?: unknown }> = [];
   const fn = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-    const url = new URL(String(input), 'http://localhost');
-    const method = (init?.method ?? 'GET').toUpperCase();
-    calls.push({ method, path: url.pathname + url.search, body: init?.body ? JSON.parse(String(init.body)) : undefined });
+    const url = new URL(String(input), "http://localhost");
+    const method = (init?.method ?? "GET").toUpperCase();
+    calls.push({
+      method,
+      path: url.pathname + url.search,
+      body: init?.body ? JSON.parse(String(init.body)) : undefined,
+    });
     const handler = handlers[`${method} ${url.pathname}`];
-    if (!handler) return new Response(JSON.stringify({ error: { code: 'NOT_FOUND', message: 'nope' } }), { status: 404 });
+    if (!handler)
+      return new Response(
+        JSON.stringify({ error: { code: "NOT_FOUND", message: "nope" } }),
+        { status: 404 },
+      );
     const { status = 200, body } = handler(url, init);
-    return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+    return new Response(JSON.stringify(body), {
+      status,
+      headers: { "Content-Type": "application/json" },
+    });
   });
-  vi.stubGlobal('fetch', fn);
+  vi.stubGlobal("fetch", fn);
   return calls;
 }
 
 const hit = (over: Record<string, unknown> = {}) => ({
-  id: 'ca-example-gold',
-  name: 'Example Gold Card',
-  issuer: 'Example Bank',
-  country: 'ca',
-  status: 'active',
+  id: "ca-example-gold",
+  name: "Example Gold Card",
+  issuer: "Example Bank",
+  country: "ca",
+  status: "active",
   annualFee: 250,
   alreadyInCatalog: null,
   alreadyImported: false,
@@ -37,315 +51,619 @@ const hit = (over: Record<string, unknown> = {}) => ({
 
 const preview = {
   revision: 7,
-  wouldChange: 'created',
+  wouldChange: "created",
   alreadyImported: false,
   card: {
-    id: 'card:oc:ca-example-gold',
-    cardCatalogKey: 'card:oc:ca-example-gold',
-    name: 'Example Gold Card',
-    issuer: 'Example Bank',
-    country: 'ca',
-    currency: 'CAD',
+    id: "card:oc:ca-example-gold",
+    cardCatalogKey: "card:oc:ca-example-gold",
+    name: "Example Gold Card",
+    issuer: "Example Bank",
+    country: "ca",
+    currency: "CAD",
     annualFee: 250,
-    sourceUrl: 'https://bank.example.com/gold',
-    openCardUrl: 'https://opencard.example.workers.dev/v1/cards/ca-example-gold',
-    sources: ['https://bank.example.com/terms', 'javascript:alert(1)'],
-    provenance: { lastVerified: '2026-10-22' },
+    sourceUrl: "https://bank.example.com/gold",
+    openCardUrl:
+      "https://opencard.example.workers.dev/v1/cards/ca-example-gold",
+    sources: ["https://bank.example.com/terms", "javascript:alert(1)"],
+    provenance: { lastVerified: "2026-10-22" },
     benefits: [],
     notes: [],
   },
-  trackedBenefits: [{ catalogKey: 'benefit:oc:ca-example-gold:travel', description: '$100 annual travel credit', maxAmount: 100, frequency: 'YEARLY' }],
-  skipped: [{ id: 'nexus', title: 'NEXUS credit', reason: 'No clear recurring cadence found.' }],
+  trackedBenefits: [
+    {
+      catalogKey: "benefit:oc:ca-example-gold:travel",
+      description: "$100 annual travel credit",
+      maxAmount: 100,
+      frequency: "YEARLY",
+    },
+  ],
+  skipped: [
+    {
+      id: "nexus",
+      title: "NEXUS credit",
+      reason: "No clear recurring cadence found.",
+    },
+  ],
 };
 
 const imported = (over: Record<string, unknown> = {}) => ({
-  id: 'card:oc:ca-example-gold',
-  cardCatalogKey: 'card:oc:ca-example-gold',
-  name: 'Example Gold Card',
-  issuer: 'Example Bank',
-  currency: 'CAD',
+  id: "card:oc:ca-example-gold",
+  cardCatalogKey: "card:oc:ca-example-gold",
+  name: "Example Gold Card",
+  issuer: "Example Bank",
+  currency: "CAD",
   annualFee: 250,
-  sourceUrl: 'https://bank.example.com/gold',
-  openCardUrl: 'https://opencard.example.workers.dev/v1/cards/ca-example-gold',
-  provenance: { lastVerified: '2026-10-22' },
+  sourceUrl: "https://bank.example.com/gold",
+  openCardUrl: "https://opencard.example.workers.dev/v1/cards/ca-example-gold",
+  provenance: { lastVerified: "2026-10-22" },
   trackedCount: 1,
   skippedCount: 1,
   ...over,
 });
 
 beforeEach(() => {
-  vi.stubGlobal('alert', vi.fn());
+  vi.stubGlobal("alert", vi.fn());
 });
 afterEach(() => vi.unstubAllGlobals());
 
-async function search(user: ReturnType<typeof userEvent.setup>, text = 'gold') {
+async function search(user: ReturnType<typeof userEvent.setup>, text = "gold") {
   await user.type(screen.getByLabelText(/search cards/i), text);
-  await user.click(screen.getByRole('button', { name: /^search$/i }));
+  await user.click(screen.getByRole("button", { name: /^search$/i }));
 }
 
-describe('helpers', () => {
+describe("helpers", () => {
   it('formats fees: null is "Fee varies", never $0; zero stays $0', () => {
-    expect(formatFee(null, 'USD')).toBe('Fee varies');
-    expect(formatFee(0, 'USD')).toBe('$0');
-    expect(formatFee(95, 'USD')).toBe('$95');
-    expect(formatFee(250, 'CAD')).toBe('CA$250');
+    expect(formatFee(null, "USD")).toBe("Fee varies");
+    expect(formatFee(0, "USD")).toBe("$0");
+    expect(formatFee(95, "USD")).toBe("$95");
+    expect(formatFee(250, "CAD")).toBe("CA$250");
   });
-  it('only returns https URLs', () => {
-    expect(safeHttpsUrl('https://a.example/x')).toBe('https://a.example/x');
-    for (const bad of ['javascript:alert(1)', 'data:text/html,x', 'http://a.example', '//a.example', '', null, undefined]) {
+  it("only returns https URLs", () => {
+    expect(safeHttpsUrl("https://a.example/x")).toBe("https://a.example/x");
+    for (const bad of [
+      "javascript:alert(1)",
+      "data:text/html,x",
+      "http://a.example",
+      "//a.example",
+      "",
+      null,
+      undefined,
+    ]) {
       expect(safeHttpsUrl(bad as string)).toBeNull();
     }
   });
 });
 
-describe('App', () => {
+describe("App", () => {
   it('shows results with In catalog and Imported badges, and "Fee varies" for unknown fees', async () => {
     mockFetch({
-      'GET /api/imported': () => ({ body: { cards: [] } }),
-      'GET /api/opencard/search': () => ({
+      "GET /api/imported": () => ({ body: { cards: [] } }),
+      "GET /api/opencard/search": () => ({
         body: {
           results: [
             hit(),
-            hit({ id: 'us-chase-sapphire-preferred', name: 'Chase Sapphire Preferred® Card', issuer: 'Chase', country: 'us', alreadyInCatalog: 'card:csp', annualFee: 95 }),
-            hit({ id: 'ca-done', name: 'Already Imported Card', alreadyImported: true }),
-            hit({ id: 'us-nofee', name: 'No Published Fee Card', annualFee: null, country: 'us' }),
+            hit({
+              id: "us-chase-sapphire-preferred",
+              name: "Chase Sapphire Preferred® Card",
+              issuer: "Chase",
+              country: "us",
+              alreadyInCatalog: "card:csp",
+              annualFee: 95,
+            }),
+            hit({
+              id: "ca-done",
+              name: "Already Imported Card",
+              alreadyImported: true,
+            }),
+            hit({
+              id: "us-nofee",
+              name: "No Published Fee Card",
+              annualFee: null,
+              country: "us",
+            }),
           ],
         },
       }),
     });
     const user = userEvent.setup();
     render(<App />);
-    await userEvent.click(screen.getByRole('tab', { name: /add a card/i }));
+    await userEvent.click(screen.getByRole("tab", { name: /add a card/i }));
     await search(user);
-    expect(await screen.findByText('Example Gold Card')).toBeInTheDocument();
-    expect(screen.getByText('In catalog')).toBeInTheDocument();
-    expect(screen.getByText('Imported')).toBeInTheDocument();
-    const noFee = screen.getByText('No Published Fee Card').closest('article')!;
-    expect(within(noFee).getByText('Fee varies')).toBeInTheDocument();
+    expect(await screen.findByText("Example Gold Card")).toBeInTheDocument();
+    expect(screen.getByText("In catalog")).toBeInTheDocument();
+    expect(screen.getByText("Imported")).toBeInTheDocument();
+    const noFee = screen.getByText("No Published Fee Card").closest("article")!;
+    expect(within(noFee).getByText("Fee varies")).toBeInTheDocument();
     expect(within(noFee).queryByText(/\$0/)).toBeNull();
-    const catalogCard = screen.getByText('Chase Sapphire Preferred® Card').closest('article')!;
-    expect(within(catalogCard).queryByRole('button', { name: /preview/i })).toBeNull();
+    const catalogCard = screen
+      .getByText("Chase Sapphire Preferred® Card")
+      .closest("article")!;
+    expect(
+      within(catalogCard).queryByRole("button", { name: /preview/i }),
+    ).toBeNull();
   });
 
-  it('renders hostile card names as text, never as markup', async () => {
+  it("renders hostile card names as text, never as markup", async () => {
     mockFetch({
-      'GET /api/imported': () => ({ body: { cards: [] } }),
-      'GET /api/opencard/search': () => ({ body: { results: [hit({ name: '<img src=x onerror=alert(1)>', issuer: '<b>Evil</b>' })] } }),
+      "GET /api/imported": () => ({ body: { cards: [] } }),
+      "GET /api/opencard/search": () => ({
+        body: {
+          results: [
+            hit({
+              name: "<img src=x onerror=alert(1)>",
+              issuer: "<b>Evil</b>",
+            }),
+          ],
+        },
+      }),
     });
     const user = userEvent.setup();
     const { container } = render(<App />);
-    await userEvent.click(screen.getByRole('tab', { name: /add a card/i }));
+    await userEvent.click(screen.getByRole("tab", { name: /add a card/i }));
     await search(user);
-    expect(await screen.findByText('<img src=x onerror=alert(1)>')).toBeInTheDocument();
+    expect(
+      await screen.findByText("<img src=x onerror=alert(1)>"),
+    ).toBeInTheDocument();
     expect(container.querySelector('img[src="x"]')).toBeNull();
-    expect(container.querySelector('b')).toBeNull();
+    expect(container.querySelector("b")).toBeNull();
     expect(alert).not.toHaveBeenCalled();
   });
 
-  it('previews, then imports with the expected body and refreshes the Imported list', async () => {
+  it("previews, then imports with the expected body and refreshes the Imported list", async () => {
     let importedCards: unknown[] = [];
     const calls = mockFetch({
-      'GET /api/imported': () => ({ body: { cards: importedCards } }),
-      'GET /api/opencard/search': () => ({ body: { results: [hit()] } }),
-      'GET /api/opencard/preview': () => ({ body: preview }),
-      'POST /api/opencard/import': () => {
+      "GET /api/imported": () => ({ body: { cards: importedCards } }),
+      "GET /api/opencard/search": () => ({ body: { results: [hit()] } }),
+      "GET /api/opencard/preview": () => ({ body: preview }),
+      "POST /api/opencard/import": () => {
         importedCards = [imported()];
-        return { body: { change: 'created', card: preview.card, trackedBenefits: preview.trackedBenefits, skipped: preview.skipped, auditId: 'aud_1', revision: 2 } };
+        return {
+          body: {
+            change: "created",
+            card: preview.card,
+            trackedBenefits: preview.trackedBenefits,
+            skipped: preview.skipped,
+            auditId: "aud_1",
+            revision: 2,
+          },
+        };
       },
     });
     const user = userEvent.setup();
     render(<App />);
-    await userEvent.click(screen.getByRole('tab', { name: /add a card/i }));
+    await userEvent.click(screen.getByRole("tab", { name: /add a card/i }));
     await search(user);
-    await user.click(await screen.findByRole('button', { name: /preview example gold card/i }));
+    await user.click(
+      await screen.findByRole("button", { name: /preview example gold card/i }),
+    );
 
-    const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).getByText('CA$250')).toBeInTheDocument();
-    expect(within(dialog).getByText('$100 annual travel credit')).toBeInTheDocument();
-    expect(within(dialog).getByText('NEXUS credit')).toBeInTheDocument();
-    expect(within(dialog).getByText(/No clear recurring cadence found/)).toBeInTheDocument();
-    const issuerLink = within(dialog).getByRole('link', { name: /bank\.example\.com\/gold/i });
-    expect(issuerLink).toHaveAttribute('href', 'https://bank.example.com/gold');
-    expect(within(dialog).getAllByRole('link').every((a) => a.getAttribute('href')!.startsWith('https://'))).toBe(true);
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("CA$250")).toBeInTheDocument();
+    expect(
+      within(dialog).getByText("$100 annual travel credit"),
+    ).toBeInTheDocument();
+    expect(within(dialog).getByText("NEXUS credit")).toBeInTheDocument();
+    expect(
+      within(dialog).getByText(/No clear recurring cadence found/),
+    ).toBeInTheDocument();
+    const issuerLink = within(dialog).getByRole("link", {
+      name: /bank\.example\.com\/gold/i,
+    });
+    expect(issuerLink).toHaveAttribute("href", "https://bank.example.com/gold");
+    expect(
+      within(dialog)
+        .getAllByRole("link")
+        .every((a) => a.getAttribute("href")!.startsWith("https://")),
+    ).toBe(true);
     expect(within(dialog).queryByText(/javascript:/)).toBeNull();
 
     await user.click(within(dialog).getByText(/wallet details/i));
-    await user.type(within(dialog).getByLabelText(/nickname/i), 'Travel');
-    await user.type(within(dialog).getByLabelText(/last 4/i), '1234');
-    await user.type(within(dialog).getByLabelText(/opened/i), '2026-03');
+    await user.type(within(dialog).getByLabelText(/nickname/i), "Travel");
+    await user.type(within(dialog).getByLabelText(/last 4/i), "1234");
+    await user.type(within(dialog).getByLabelText(/opened/i), "2026-03");
     await user.click(within(dialog).getByLabelText(/add to my wallet/i));
-    await user.click(within(dialog).getByRole('button', { name: /^import$/i }));
+    await user.click(within(dialog).getByRole("button", { name: /^import$/i }));
 
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    const post = calls.find((c) => c.method === 'POST')!;
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    const post = calls.find((c) => c.method === "POST")!;
     expect(post.body).toEqual({
-      openCardId: 'ca-example-gold',
+      openCardId: "ca-example-gold",
       addToWallet: true,
-      nickname: 'Travel',
-      lastFourDigits: '1234',
-      openedDate: '2026-03-01',
+      nickname: "Travel",
+      lastFourDigits: "1234",
+      openedDate: "2026-03-01",
       expectedRevision: 7,
     });
-    const list = await screen.findByRole('region', { name: /imported cards/i });
-    expect(await within(list).findByText('Example Gold Card')).toBeInTheDocument();
-    expect(within(list).getByText('CA$250')).toBeInTheDocument();
-    expect(within(list).getByRole('link', { name: /bank\.example\.com\/gold/i })).toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent(/aud_1/);
+    const list = await screen.findByRole("region", { name: /imported cards/i });
+    expect(
+      await within(list).findByText("Example Gold Card"),
+    ).toBeInTheDocument();
+    expect(within(list).getByText("CA$250")).toBeInTheDocument();
+    expect(
+      within(list).getByRole("link", { name: /bank\.example\.com\/gold/i }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent(/aud_1/);
   });
 
-  it('shows readable messages for 409, 502, and 429', async () => {
+  it("shows readable messages for 409, 502, and 429", async () => {
     const make = (status: number, code: string, message: string) =>
       mockFetch({
-        'GET /api/imported': () => ({ body: { cards: [] } }),
-        'GET /api/opencard/search': () => ({ body: { results: [hit()] } }),
-        'GET /api/opencard/preview': () => ({ body: preview }),
-        'POST /api/opencard/import': () => ({ status, body: { error: { code, message } } }),
+        "GET /api/imported": () => ({ body: { cards: [] } }),
+        "GET /api/opencard/search": () => ({ body: { results: [hit()] } }),
+        "GET /api/opencard/preview": () => ({ body: preview }),
+        "POST /api/opencard/import": () => ({
+          status,
+          body: { error: { code, message } },
+        }),
       });
 
     for (const [status, code, message, expected] of [
-      [409, 'CONFLICT_REVISION', 'The ledger changed (revision 3, expected 2).', /ledger changed.*retry/i],
-      [502, 'EXTERNAL_SERVICE_ERROR', 'OpenCard is unavailable (HTTP 503); try again later.', /OpenCard is unavailable/i],
-      [429, 'RATE_LIMITED', 'OpenCard rate limit reached; retry in 42s.', /rate limit.*42s/i],
-      [409, 'ALREADY_IN_CATALOG', 'ALREADY_IN_CATALOG: "X" is already in the curated catalog as card:csp; add it with add_cards instead.', /already in the catalog.*card:csp/i],
+      [
+        409,
+        "CONFLICT_REVISION",
+        "The ledger changed (revision 3, expected 2).",
+        /ledger changed.*retry/i,
+      ],
+      [
+        502,
+        "EXTERNAL_SERVICE_ERROR",
+        "OpenCard is unavailable (HTTP 503); try again later.",
+        /OpenCard is unavailable/i,
+      ],
+      [
+        429,
+        "RATE_LIMITED",
+        "OpenCard rate limit reached; retry in 42s.",
+        /rate limit.*42s/i,
+      ],
+      [
+        409,
+        "ALREADY_IN_CATALOG",
+        'ALREADY_IN_CATALOG: "X" is already in the curated catalog as card:csp; add it with add_cards instead.',
+        /already in the catalog.*card:csp/i,
+      ],
     ] as const) {
       make(status, code, message);
       const user = userEvent.setup();
       const { unmount } = render(<App />);
-    await userEvent.click(screen.getByRole('tab', { name: /add a card/i }));
+      await userEvent.click(screen.getByRole("tab", { name: /add a card/i }));
       await search(user);
-      await user.click(await screen.findByRole('button', { name: /preview example gold card/i }));
-      const dialog = await screen.findByRole('dialog');
-      await user.click(within(dialog).getByRole('button', { name: /^import$/i }));
-      expect(await within(dialog).findByRole('alert')).toHaveTextContent(expected);
+      await user.click(
+        await screen.findByRole("button", {
+          name: /preview example gold card/i,
+        }),
+      );
+      const dialog = await screen.findByRole("dialog");
+      await user.click(
+        within(dialog).getByRole("button", { name: /^import$/i }),
+      );
+      expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+        expected,
+      );
       unmount();
     }
   });
 
-  it('explains an empty search and a failed search', async () => {
+  it("explains an empty search and a failed search", async () => {
     mockFetch({
-      'GET /api/imported': () => ({ body: { cards: [] } }),
-      'GET /api/opencard/search': (url) =>
-        url.searchParams.get('q') === 'zzz'
+      "GET /api/imported": () => ({ body: { cards: [] } }),
+      "GET /api/opencard/search": (url) =>
+        url.searchParams.get("q") === "zzz"
           ? { body: { results: [] } }
-          : { status: 502, body: { error: { code: 'EXTERNAL_SERVICE_ERROR', message: 'OpenCard is unavailable (HTTP 500); try again later.' } } },
+          : {
+              status: 502,
+              body: {
+                error: {
+                  code: "EXTERNAL_SERVICE_ERROR",
+                  message:
+                    "OpenCard is unavailable (HTTP 500); try again later.",
+                },
+              },
+            },
     });
     const user = userEvent.setup();
     render(<App />);
-    await userEvent.click(screen.getByRole('tab', { name: /add a card/i }));
-    await search(user, 'zzz');
-    expect(await screen.findByText(/no matching us or canadian cards/i)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("tab", { name: /add a card/i }));
+    await search(user, "zzz");
+    expect(
+      await screen.findByText(/no matching us or canadian cards/i),
+    ).toBeInTheDocument();
     await user.clear(screen.getByLabelText(/search cards/i));
-    await search(user, 'gold');
-    expect(await screen.findByRole('alert')).toHaveTextContent(/OpenCard is unavailable/);
+    await search(user, "gold");
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /OpenCard is unavailable/,
+    );
   });
 
-  it('closes the preview with Escape and keeps the footer attribution', async () => {
+  it("closes the preview with Escape and keeps the footer attribution", async () => {
     mockFetch({
-      'GET /api/imported': () => ({ body: { cards: [] } }),
-      'GET /api/opencard/search': () => ({ body: { results: [hit()] } }),
-      'GET /api/opencard/preview': () => ({ body: preview }),
+      "GET /api/imported": () => ({ body: { cards: [] } }),
+      "GET /api/opencard/search": () => ({ body: { results: [hit()] } }),
+      "GET /api/opencard/preview": () => ({ body: preview }),
     });
     const user = userEvent.setup();
     render(<App />);
-    await userEvent.click(screen.getByRole('tab', { name: /add a card/i }));
-    expect(screen.getByRole('contentinfo')).toHaveTextContent(/CC BY 4\.0/);
-    expect(screen.getByRole('contentinfo')).toHaveTextContent(/modified/i);
+    await userEvent.click(screen.getByRole("tab", { name: /add a card/i }));
+    expect(screen.getByRole("contentinfo")).toHaveTextContent(/CC BY 4\.0/);
+    expect(screen.getByRole("contentinfo")).toHaveTextContent(/modified/i);
     await search(user);
-    await user.click(await screen.findByRole('button', { name: /preview example gold card/i }));
-    await screen.findByRole('dialog');
-    await user.keyboard('{Escape}');
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await user.click(
+      await screen.findByRole("button", { name: /preview example gold card/i }),
+    );
+    await screen.findByRole("dialog");
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 });
 
 const fullImported = imported({
-  country: 'ca',
+  country: "ca",
   benefits: [
-    { catalogKey: 'benefit:oc:ca-example-gold:travel', description: '$100 annual travel credit', category: 'credit', maxAmount: 100, frequency: 'YEARLY' },
+    {
+      catalogKey: "benefit:oc:ca-example-gold:travel",
+      description: "$100 annual travel credit",
+      category: "credit",
+      maxAmount: 100,
+      frequency: "YEARLY",
+    },
   ],
-  notes: [{ id: 'nexus', title: 'NEXUS credit', category: 'credit', description: 'Reimbursed once every four years.' }],
-  sources: ['https://bank.example.com/terms', 'javascript:alert(1)'],
-  openCardUrl: 'https://opencard.example.workers.dev/v1/cards/ca-example-gold',
-  provenance: { lastVerified: '2026-10-22', attribution: 'OpenCard DB', license: 'CC-BY-4.0' },
+  notes: [
+    {
+      id: "nexus",
+      title: "NEXUS credit",
+      category: "credit",
+      description: "Reimbursed once every four years.",
+    },
+  ],
+  sources: ["https://bank.example.com/terms", "javascript:alert(1)"],
+  openCardUrl: "https://opencard.example.workers.dev/v1/cards/ca-example-gold",
+  provenance: {
+    lastVerified: "2026-10-22",
+    attribution: "OpenCard DB",
+    license: "CC-BY-4.0",
+  },
 });
 
 const wallet = {
   isEmpty: false,
-  totals: { claimedUsd: 20, remainingUsd: 180, annualFeesUsd: 95, netRoiUsd: -75 },
+  totals: {
+    claimedUsd: 20,
+    remainingUsd: 180,
+    annualFeesUsd: 95,
+    netRoiUsd: -75,
+  },
   totalsByCurrency: {
     USD: { claimed: 20, remaining: 180, annualFees: 95, netRoi: -75 },
     CAD: { claimed: 0, remaining: 100, annualFees: 250, netRoi: -250 },
   },
   cards: [
-    { id: 'w1', cardCatalogKey: 'card:csp', name: 'Chase Sapphire Preferred', displayName: 'Sapphire (Mark)', issuer: 'Chase', nickname: null, lastFourDigits: '1234', openedDate: '2025-01-01', annualFeeAmount: 95, annualFeeKnown: true, currency: 'USD', annualFeeDueDate: '2027-01-01' },
-    { id: 'w2', cardCatalogKey: 'card:oc:ca-example-gold', name: 'Example Gold Card', displayName: 'Example Gold Card', issuer: 'Example Bank', nickname: null, lastFourDigits: null, openedDate: null, annualFeeAmount: 0, annualFeeKnown: false, currency: 'CAD', annualFeeDueDate: null },
+    {
+      id: "w1",
+      cardCatalogKey: "card:csp",
+      name: "Chase Sapphire Preferred",
+      displayName: "Sapphire (Mark)",
+      issuer: "Chase",
+      nickname: null,
+      lastFourDigits: "1234",
+      openedDate: "2025-01-01",
+      annualFeeAmount: 95,
+      annualFeeKnown: true,
+      currency: "USD",
+      annualFeeDueDate: "2027-01-01",
+    },
+    {
+      id: "w2",
+      cardCatalogKey: "card:oc:ca-example-gold",
+      name: "Example Gold Card",
+      displayName: "Example Gold Card",
+      issuer: "Example Bank",
+      nickname: null,
+      lastFourDigits: null,
+      openedDate: null,
+      annualFeeAmount: 0,
+      annualFeeKnown: false,
+      currency: "CAD",
+      annualFeeDueDate: null,
+    },
   ],
   benefitStatuses: [
-    { id: 's1', creditCardId: 'w1', description: '$50 hotel credit', category: 'credit', frequency: 'YEARLY', maxAmount: 50, usedAmount: 20, remainingAmount: 30, isCompleted: false, cycleEndDate: '2026-12-31', daysUntilCycleEnd: 4 },
-    { id: 's2', creditCardId: 'w2', description: '$100 annual travel credit', category: 'credit', frequency: 'YEARLY', maxAmount: 100, usedAmount: 0, remainingAmount: 100, isCompleted: false, cycleEndDate: '2027-03-01', daysUntilCycleEnd: 60 },
+    {
+      id: "s1",
+      creditCardId: "w1",
+      description: "$50 hotel credit",
+      category: "credit",
+      frequency: "YEARLY",
+      maxAmount: 50,
+      usedAmount: 20,
+      remainingAmount: 30,
+      isCompleted: false,
+      cycleEndDate: "2026-12-31",
+      daysUntilCycleEnd: 4,
+    },
+    {
+      id: "s2",
+      creditCardId: "w2",
+      description: "$100 annual travel credit",
+      category: "credit",
+      frequency: "YEARLY",
+      maxAmount: 100,
+      usedAmount: 0,
+      remainingAmount: 100,
+      isCompleted: false,
+      cycleEndDate: "2027-03-01",
+      daysUntilCycleEnd: 60,
+    },
   ],
 };
 
-describe('My wallet and card details', () => {
+describe("My wallet and card details", () => {
   const setup = () =>
     mockFetch({
-      'GET /api/imported': () => ({ body: { cards: [fullImported] } }),
-      'GET /api/wallet': () => ({ body: wallet }),
+      "GET /api/imported": () => ({ body: { cards: [fullImported] } }),
+      "GET /api/wallet": () => ({ body: wallet }),
     });
 
-  it('opens on My wallet with cards, per-currency totals, and benefits', async () => {
+  it("opens on My wallet with cards, per-currency totals, and benefits", async () => {
     setup();
     render(<App />);
-    expect(await screen.findByText('Sapphire (Mark)')).toBeInTheDocument();
+    expect(await screen.findByText("Sapphire (Mark)")).toBeInTheDocument();
     expect(screen.getByText(/•••• 1234/)).toBeInTheDocument();
     const totals = screen.getByLabelText(/totals/i);
     expect(within(totals).getByText(/\$180/)).toBeInTheDocument();
     expect(within(totals).getByText(/CA\$100/)).toBeInTheDocument();
-    expect(screen.getByText('$50 hotel credit')).toBeInTheDocument();
+    expect(screen.getByText("$50 hotel credit")).toBeInTheDocument();
     expect(screen.getAllByText(/Fee varies/).length).toBeGreaterThan(0);
   });
 
-  it('shows the imported card details from the wallet, with notes and only https sources', async () => {
+  it("shows the imported card details from the wallet, with notes and only https sources", async () => {
     setup();
     const user = userEvent.setup();
     render(<App />);
-    await user.click(await screen.findByRole('button', { name: /details for example gold card/i }));
-    const dialog = await screen.findByRole('dialog', { name: /example gold card/i });
-    expect(within(dialog).getAllByText('$100 annual travel credit')).toHaveLength(2); // wallet usage + imported definition
-    expect(within(dialog).getByText('NEXUS credit')).toBeInTheDocument();
-    expect(within(dialog).getByText(/reimbursed once every four years/i)).toBeInTheDocument();
+    await user.click(
+      await screen.findByRole("button", {
+        name: /details for example gold card/i,
+      }),
+    );
+    const dialog = await screen.findByRole("dialog", {
+      name: /example gold card/i,
+    });
+    expect(
+      within(dialog).getAllByText("$100 annual travel credit"),
+    ).toHaveLength(2); // wallet usage + imported definition
+    expect(within(dialog).getByText("NEXUS credit")).toBeInTheDocument();
+    expect(
+      within(dialog).getByText(/reimbursed once every four years/i),
+    ).toBeInTheDocument();
     expect(within(dialog).getByText(/2026-10-22/)).toBeInTheDocument();
-    expect(within(dialog).getByRole('link', { name: /bank\.example\.com\/terms/ })).toHaveAttribute('href', 'https://bank.example.com/terms');
-    expect(dialog.innerHTML).not.toContain('javascript:');
-    await user.keyboard('{Escape}');
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(
+      within(dialog).getByRole("link", { name: /bank\.example\.com\/terms/ }),
+    ).toHaveAttribute("href", "https://bank.example.com/terms");
+    expect(dialog.innerHTML).not.toContain("javascript:");
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
-  it('opens the same details from the imported list on the Add a card tab', async () => {
+  it("opens the same details from the imported list on the Add a card tab", async () => {
     setup();
     const user = userEvent.setup();
     render(<App />);
-    await user.click(screen.getByRole('tab', { name: /add a card/i }));
-    await user.click(await screen.findByRole('button', { name: /details for example gold card/i }));
-    expect(await screen.findByRole('dialog', { name: /example gold card/i })).toBeInTheDocument();
+    await user.click(screen.getByRole("tab", { name: /add a card/i }));
+    await user.click(
+      await screen.findByRole("button", {
+        name: /details for example gold card/i,
+      }),
+    );
+    expect(
+      await screen.findByRole("dialog", { name: /example gold card/i }),
+    ).toBeInTheDocument();
   });
 
-  it('shows wallet details for a curated card without an imported record', async () => {
+  it("shows wallet details for a curated card without an imported record", async () => {
     setup();
     const user = userEvent.setup();
     render(<App />);
-    await user.click(await screen.findByRole('button', { name: /details for sapphire \(mark\)/i }));
-    const dialog = await screen.findByRole('dialog', { name: /sapphire/i });
-    expect(within(dialog).getByText('$50 hotel credit')).toBeInTheDocument();
+    await user.click(
+      await screen.findByRole("button", {
+        name: /details for sapphire \(mark\)/i,
+      }),
+    );
+    const dialog = await screen.findByRole("dialog", { name: /sapphire/i });
+    expect(within(dialog).getByText("$50 hotel credit")).toBeInTheDocument();
     expect(within(dialog).queryByText(/opencard/i)).not.toBeInTheDocument();
   });
 
-  it('explains an empty wallet and points to Add a card', async () => {
+  it("explains an empty wallet and points to Add a card", async () => {
     mockFetch({
-      'GET /api/imported': () => ({ body: { cards: [] } }),
-      'GET /api/wallet': () => ({ body: { ...wallet, isEmpty: true, cards: [], benefitStatuses: [] } }),
+      "GET /api/imported": () => ({ body: { cards: [] } }),
+      "GET /api/wallet": () => ({
+        body: { ...wallet, isEmpty: true, cards: [], benefitStatuses: [] },
+      }),
     });
     render(<App />);
-    expect(await screen.findByText(/your wallet is empty/i)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/your wallet is empty/i),
+    ).toBeInTheDocument();
+  });
+});
+
+describe("Add an imported card to the wallet", () => {
+  it("adds from the Imported list using the stored record, then refreshes the wallet", async () => {
+    let added = 0;
+    const calls = mockFetch({
+      "GET /api/imported": () => ({ body: { cards: [fullImported] } }),
+      "GET /api/wallet": () => ({
+        body: added
+          ? wallet
+          : { ...wallet, isEmpty: true, cards: [], benefitStatuses: [] },
+      }),
+      "POST /api/wallet/cards": () => {
+        added += 1;
+        return {
+          body: {
+            cards: [{ id: "w9", nickname: "Travel" }],
+            auditId: "audit-9",
+            revision: 3,
+          },
+        };
+      },
+    });
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(screen.getByRole("tab", { name: /add a card/i }));
+    await user.click(
+      await screen.findByRole("button", {
+        name: /add example gold card to my wallet/i,
+      }),
+    );
+    const dialog = await screen.findByRole("dialog", {
+      name: /add example gold card/i,
+    });
+    await user.type(within(dialog).getByLabelText(/nickname/i), "Travel");
+    await user.type(within(dialog).getByLabelText(/last 4/i), "1234");
+    await user.click(
+      within(dialog).getByRole("button", { name: /^add to wallet$/i }),
+    );
+
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+    );
+    const post = calls.find(
+      (c) => c.method === "POST" && c.path === "/api/wallet/cards",
+    );
+    expect(post?.body).toMatchObject({
+      cardCatalogKey: "card:oc:ca-example-gold",
+      nickname: "Travel",
+      lastFourDigits: "1234",
+    });
+    expect(calls.some((c) => c.path.startsWith("/api/opencard"))).toBe(false);
+    expect(screen.getByRole("status")).toHaveTextContent(
+      /added example gold card to your wallet/i,
+    );
+    await user.click(screen.getByRole("tab", { name: /my wallet/i }));
+    expect(await screen.findByText("Sapphire (Mark)")).toBeInTheDocument();
+  });
+
+  it("offers Add to wallet on an already-imported search result", async () => {
+    mockFetch({
+      "GET /api/imported": () => ({ body: { cards: [fullImported] } }),
+      "GET /api/wallet": () => ({
+        body: { ...wallet, isEmpty: true, cards: [], benefitStatuses: [] },
+      }),
+      "GET /api/opencard/search": () => ({
+        body: { results: [hit({ alreadyImported: true })] },
+      }),
+    });
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(screen.getByRole("tab", { name: /add a card/i }));
+    await search(user);
+    const results = await screen.findByRole("region", {
+      name: /search results/i,
+    });
+    expect(
+      within(results).getByRole("button", {
+        name: /add example gold card to my wallet/i,
+      }),
+    ).toBeInTheDocument();
   });
 });
