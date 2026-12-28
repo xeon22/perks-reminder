@@ -83,6 +83,8 @@ export interface WalletCard {
   nickname: string | null;
   lastFourDigits: string | null;
   supplementaryCard?: boolean;
+  supplementaryCardFee?: number;
+  totalAnnualFee?: number;
   openedDate: string | null;
   annualFeeAmount: number;
   annualFeeKnown: boolean;
@@ -134,6 +136,7 @@ export interface ImportInput {
   playerLabel?: string;
   lastFourDigits?: string;
   supplementaryCard?: boolean;
+  supplementaryCardFee?: number;
   allowDiscontinued?: boolean;
   expectedRevision?: number;
 }
@@ -217,6 +220,7 @@ export interface AddToWalletInput {
   lastFourDigits?: string;
   openedDate?: string;
   supplementaryCard?: boolean;
+  supplementaryCardFee?: number;
 }
 
 /** Adds an already-imported card to the wallet from the stored record (no OpenCard call). */
@@ -230,15 +234,40 @@ export const addToWallet = (input: AddToWalletInput) =>
     body: JSON.stringify(input),
   });
 
-/** Turns the supplementary-card flag on or off for a wallet card. */
-export const setSupplementaryCard = (
+/** Changes the supplementary-card flag and/or its annual fee for a wallet card. */
+export const updateWalletCard = (
   cardId: string,
-  supplementaryCard: boolean,
+  patch: { supplementaryCard?: boolean; supplementaryCardFee?: number },
 ) =>
   request<{ auditId: string; revision: number }>("/api/wallet/cards/update", {
     method: "POST",
-    body: JSON.stringify({ cardId, supplementaryCard }),
+    body: JSON.stringify({ cardId, ...patch }),
   });
+
+/** What a wallet card costs per year, with the supplementary part broken out. */
+export function describeWalletFee(card: WalletCard): {
+  total: string;
+  breakdown: string | null;
+} {
+  const base = card.annualFeeKnown
+    ? formatFee(card.annualFeeAmount, card.currency)
+    : "Fee varies";
+  const extra = card.supplementaryCard ? (card.supplementaryCardFee ?? 0) : 0;
+  if (extra <= 0) return { total: base, breakdown: null };
+  const supplementary = formatFee(extra, card.currency);
+  if (!card.annualFeeKnown)
+    return {
+      total: supplementary,
+      breakdown: `Fee varies + ${supplementary} supplementary`,
+    };
+  return {
+    total: formatFee(
+      card.totalAnnualFee ?? card.annualFeeAmount + extra,
+      card.currency,
+    ),
+    breakdown: `${base} + ${supplementary} supplementary`,
+  };
+}
 
 export const getVersion = () => request<{ version: string }>("/api/version");
 

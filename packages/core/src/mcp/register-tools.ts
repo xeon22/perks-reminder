@@ -674,6 +674,7 @@ export function registerPerksTools(server: McpServer, deps: RegisterPerksToolsDe
               nickname: z.string().optional().describe('Optional card nickname.'),
               playerLabel: z.string().optional().describe('Household player label (e.g. "P1", "P2").'),
               supplementaryCard: z.boolean().optional().describe('True when a supplementary (additional) card is enabled on this account.'),
+              supplementaryCardFee: z.number().finite().nonnegative().optional().describe('Annual fee of the supplementary card, added to the wallet fee totals while supplementaryCard is true.'),
             })
           )
           .optional()
@@ -731,6 +732,7 @@ export function registerPerksTools(server: McpServer, deps: RegisterPerksToolsDe
         nickname: z.string().optional().describe('Card nickname (pass empty string "" to clear).'),
         playerLabel: z.string().optional().describe('Household player label such as "P1" or "P2" (pass "" to clear).'),
         supplementaryCard: z.boolean().optional().describe('Whether a supplementary (additional) card is enabled on this account.'),
+        supplementaryCardFee: z.number().finite().nonnegative().optional().describe('Annual fee of the supplementary card (0 clears it); added to fee totals while supplementaryCard is true.'),
         lastFourDigits: z.string().optional().describe('Last 4 digits (or 5 for Amex; pass "" to clear).'),
         openedDate: z.string().optional().describe('YYYY-MM-DD (pass "" to clear).'),
         biltFirstAnniversary: z.string().optional().describe('First Bilt billing anniversary from the issuer, YYYY-MM-DD.'),
@@ -1250,6 +1252,7 @@ export function registerPerksTools(server: McpServer, deps: RegisterPerksToolsDe
         playerLabel: z.string().optional().describe('Household player label (e.g. "P1").'),
         lastFourDigits: z.string().optional(),
         supplementaryCard: z.boolean().optional().describe('With addToWallet: a supplementary (additional) card is enabled on this account.'),
+        supplementaryCardFee: z.number().finite().nonnegative().optional().describe('With addToWallet and supplementaryCard: its annual fee.'),
         allowDiscontinued: z.boolean().optional().describe('Allow importing a discontinued card an existing cardholder still holds.'),
         idempotencyKey: z.string().min(1).max(200).optional(),
       },
@@ -1265,6 +1268,7 @@ export function registerPerksTools(server: McpServer, deps: RegisterPerksToolsDe
           playerLabel: args.playerLabel,
           lastFourDigits: args.lastFourDigits,
           supplementaryCard: args.supplementaryCard,
+          supplementaryCardFee: args.supplementaryCardFee,
           allowDiscontinued: args.allowDiscontinued,
           audit: makeAudit('import_card', args.idempotencyKey),
           now: getNow(),

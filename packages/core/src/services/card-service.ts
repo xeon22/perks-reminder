@@ -33,6 +33,7 @@ export interface StructuredAddCardItem {
   nickname?: string | null;
   playerLabel?: string | null;
   supplementaryCard?: boolean;
+  supplementaryCardFee?: number | null;
 }
 
 export interface AddCardsServiceInput {
@@ -89,6 +90,13 @@ function validateRequiredDate(value: string | null | undefined, field: string): 
     );
   }
   return parsed.data;
+}
+
+function validateFee(value: number): number {
+  if (!Number.isFinite(value) || value < 0) {
+    throw new PerksCoreError(PerksErrorCode.VALIDATION_ERROR, 'supplementaryCardFee must be a number of 0 or more.');
+  }
+  return Math.round(value * 100) / 100;
 }
 
 export async function addCards(
@@ -227,6 +235,9 @@ export async function addCards(
         nickname: normalizeClearableString(item.nickname) ?? sharedNickname,
         playerLabel: item.playerLabel ?? input.playerLabel ?? null,
         ...(item.supplementaryCard ? { supplementaryCard: true } : {}),
+        ...(item.supplementaryCard && item.supplementaryCardFee != null
+          ? { supplementaryCardFee: validateFee(item.supplementaryCardFee) }
+          : {}),
         annualFeeAmount: catalogCard.annualFeeKnown === false ? null : catalogCard.annualFee,
       });
     }
@@ -323,6 +334,9 @@ export async function updateCard(
       ? { lastFourDigits: normalizeClearableString(input.lastFourDigits) }
       : {}),
     ...(input.supplementaryCard !== undefined ? { supplementaryCard: input.supplementaryCard } : {}),
+    ...(input.supplementaryCardFee !== undefined
+      ? { supplementaryCardFee: input.supplementaryCardFee === null ? null : validateFee(input.supplementaryCardFee) }
+      : {}),
     ...(input.openedDate !== undefined
       ? { openedDate: validateOptionalDate(input.openedDate, 'openedDate') }
       : {}),

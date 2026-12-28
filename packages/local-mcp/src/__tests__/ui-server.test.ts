@@ -265,6 +265,12 @@ describe('local UI server', () => {
     expect(off.status).toBe(200);
     expect((await request(server, 'GET', '/api/wallet', { headers: auth })).json().cards[0].supplementaryCard).toBe(false);
 
+    const fee = await request(server, 'POST', '/api/wallet/cards/update', { headers: json, body: JSON.stringify({ cardId, supplementaryCard: true, supplementaryCardFee: 120 }) });
+    expect(fee.status).toBe(200);
+    expect((await request(server, 'GET', '/api/wallet', { headers: auth })).json().cards[0]).toMatchObject({ supplementaryCardFee: 120 });
+    const negative = await request(server, 'POST', '/api/wallet/cards/update', { headers: json, body: JSON.stringify({ cardId, supplementaryCardFee: -1 }) });
+    expect(negative.status).toBe(400);
+
     const unknown = await request(server, 'POST', '/api/wallet/cards/update', { headers: json, body: JSON.stringify({ cardId: 'nope', supplementaryCard: true }) });
     expect(unknown.status).toBe(404);
     const extra = await request(server, 'POST', '/api/wallet/cards/update', { headers: json, body: JSON.stringify({ cardId, nickname: 'x' }) });

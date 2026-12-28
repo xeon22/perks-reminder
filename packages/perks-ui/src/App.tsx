@@ -6,7 +6,7 @@ import {
   getWallet,
   listImported,
   searchCards,
-  setSupplementaryCard,
+  updateWalletCard,
   type ImportResult,
   type ImportedCardSummary,
   type SearchResult,
@@ -223,7 +223,20 @@ export default function App() {
           onToggleSupplementary={async (next) => {
             if (!detail.walletCard) return;
             try {
-              await setSupplementaryCard(detail.walletCard.id, next);
+              await updateWalletCard(detail.walletCard.id, {
+                supplementaryCard: next,
+              });
+              await refreshWallet();
+            } catch (e) {
+              setError(describeError(e));
+            }
+          }}
+          onSaveSupplementaryFee={async (fee) => {
+            if (!detail.walletCard) return;
+            try {
+              await updateWalletCard(detail.walletCard.id, {
+                supplementaryCardFee: fee,
+              });
               await refreshWallet();
             } catch (e) {
               setError(describeError(e));

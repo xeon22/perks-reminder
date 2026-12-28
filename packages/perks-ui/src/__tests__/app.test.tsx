@@ -912,3 +912,115 @@ describe("Supplementary card", () => {
     );
   });
 });
+
+describe("Supplementary card fee", () => {
+  it("sends the fee when adding with a supplementary card", async () => {
+    const calls = mockFetch({
+      "GET /api/imported": () => ({ body: { cards: [fullImported] } }),
+      "GET /api/wallet": () => ({
+        body: { ...wallet, isEmpty: true, cards: [], benefitStatuses: [] },
+      }),
+      "POST /api/wallet/cards": () => ({
+        body: {
+          cards: [{ id: "w9", nickname: null }],
+          auditId: "a1",
+          revision: 4,
+        },
+      }),
+    });
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(screen.getByRole("tab", { name: /add a card/i }));
+    await user.click(
+      await screen.findByRole("button", {
+        name: /add example gold card to my wallet/i,
+      }),
+    );
+    const dialog = await screen.findByRole("dialog", {
+      name: /add example gold card/i,
+    });
+    expect(
+      within(dialog).queryByLabelText(/supplementary card annual fee/i),
+    ).not.toBeInTheDocument();
+    await user.click(
+      within(dialog).getByLabelText(/supplementary card is enabled/i),
+    );
+    await user.type(
+      within(dialog).getByLabelText(/supplementary card annual fee/i),
+      "120",
+    );
+    await user.click(
+      within(dialog).getByRole("button", { name: /^add to wallet$/i }),
+    );
+    await waitFor(() =>
+      expect(calls.some((c) => c.method === "POST")).toBe(true),
+    );
+    expect(calls.find((c) => c.method === "POST")?.body).toMatchObject({
+      supplementaryCard: true,
+      supplementaryCardFee: 120,
+    });
+  });
+
+  it("shows the combined fee on the wallet card and saves a changed fee from the details", async () => {
+    let fee = 195;
+    const calls = mockFetch({
+      "GET /api/imported": () => ({ body: { cards: [] } }),
+      "GET /api/wallet": () => ({
+        body: {
+          ...wallet,
+          cards: wallet.cards.map((c) =>
+            c.id === "w1"
+              ? {
+                  ...c,
+                  supplementaryCard: true,
+                  supplementaryCardFee: fee,
+                  totalAnnualFee: 95 + fee,
+                }
+              : {
+                  ...c,
+                  supplementaryCard: false,
+                  supplementaryCardFee: 0,
+                  totalAnnualFee: c.annualFeeAmount,
+                },
+          ),
+        },
+      }),
+      "POST /api/wallet/cards/update": (_url, init) => {
+        fee = JSON.parse(String(init?.body)).supplementaryCardFee ?? fee;
+        return { body: { auditId: "a3", revision: 6 } };
+      },
+    });
+    const user = userEvent.setup();
+    render(<App />);
+    const card = (await screen.findByText("Sapphire (Mark)")).closest(
+      "article",
+    ) as HTMLElement;
+    expect(within(card).getByText("$290")).toBeInTheDocument();
+    expect(
+      within(card).getByText(/\$95 \+ \$195 supplementary/),
+    ).toBeInTheDocument();
+
+    await user.click(
+      within(card).getByRole("button", { name: /details for sapphire/i }),
+    );
+    const dialog = await screen.findByRole("dialog");
+    const input = within(dialog).getByLabelText(
+      /supplementary card annual fee/i,
+    );
+    await user.clear(input);
+    await user.type(input, "150");
+    await user.click(within(dialog).getByRole("button", { name: /save fee/i }));
+    await waitFor(() =>
+      expect(
+        calls.find(
+          (c) =>
+            c.path === "/api/wallet/cards/update" &&
+            (c.body as any)?.supplementaryCardFee === 150,
+        ),
+      ).toBeTruthy(),
+    );
+    expect(
+      await within(screen.getByRole("dialog")).findByText(/\$245/),
+    ).toBeInTheDocument();
+  });
+});

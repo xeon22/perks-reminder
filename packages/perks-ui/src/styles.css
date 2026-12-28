@@ -403,3 +403,9 @@ details .grid {
   flex-direction: column;
   gap: 2px;
 }
+
+.row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}

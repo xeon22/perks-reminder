@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 lifan-builds and contributors. Perks Reminder; Section 7 attribution terms in ATTRIBUTION.md.
-import { formatFee, type Currency, type Wallet, type WalletCard } from "../api";
+import {
+  describeWalletFee,
+  formatFee,
+  type Currency,
+  type Wallet,
+  type WalletCard,
+} from "../api";
 
 const money = (amount: number, currency: Currency) =>
   formatFee(Math.round(amount * 100) / 100, currency);
@@ -62,11 +68,10 @@ export function WalletView({
                     <li className="chip chip--info">Supplementary card</li>
                   </ul>
                 )}
-                <p className="card__fee">
-                  {card.annualFeeKnown
-                    ? formatFee(card.annualFeeAmount, card.currency)
-                    : "Fee varies"}
-                </p>
+                <p className="card__fee">{describeWalletFee(card).total}</p>
+                {describeWalletFee(card).breakdown && (
+                  <p className="muted">{describeWalletFee(card).breakdown}</p>
+                )}
                 <ul className="list">
                   {benefits.map((b) => (
                     <li key={b.id}>

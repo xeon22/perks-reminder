@@ -39,4 +39,42 @@ describe('supplementary card flag', () => {
     await other.importLedgerV2(legacy, { mode: 'replace' });
     expect((await getWalletSummary(other, catalog, { now: NOW })).cards[0].supplementaryCard).toBe(false);
   });
+
+  it('adds the supplementary fee to the card, to the fee totals, and to net ROI', async () => {
+    const repo = newRepo();
+    await addCards(repo, catalog, { cards: [{ cardCatalogKey: 'card:csp' }], now: NOW });
+    const base = await getWalletSummary(repo, catalog, { now: NOW });
+    const csp = base.cards[0];
+
+    await addCards(repo, catalog, { cards: [{ cardCatalogKey: 'card:csp', supplementaryCard: true, supplementaryCardFee: 50 }], now: NOW });
+    const after = await getWalletSummary(repo, catalog, { now: NOW });
+    const withFee = after.cards.find((c) => c.supplementaryCard)!;
+    expect(withFee).toMatchObject({ annualFeeAmount: csp.annualFeeAmount, supplementaryCardFee: 50, totalAnnualFee: csp.annualFeeAmount + 50 });
+    expect(csp).toMatchObject({ supplementaryCardFee: 0, totalAnnualFee: csp.annualFeeAmount });
+    expect(after.totals.annualFeesUsd).toBe(base.totals.annualFeesUsd + csp.annualFeeAmount + 50);
+    expect(after.totalsByCurrency.USD.annualFees).toBe(after.totals.annualFeesUsd);
+    expect(after.totals.netRoiUsd).toBeCloseTo(after.totals.claimedUsd - after.totals.annualFeesUsd, 2);
+  });
+
+  it('ignores a stored supplementary fee while the flag is off, and counts it again when turned back on', async () => {
+    const repo = newRepo();
+    const added = await addCards(repo, catalog, { cards: [{ cardCatalogKey: 'card:csp', supplementaryCard: true, supplementaryCardFee: 50 }], now: NOW });
+    const id = added.cards[0].id;
+    const on = (await getWalletSummary(repo, catalog, { now: NOW })).cards[0].totalAnnualFee;
+    await updateCard(repo, catalog, { cardId: id, supplementaryCard: false, now: NOW });
+    const off = (await getWalletSummary(repo, catalog, { now: NOW })).cards[0];
+    expect(off.supplementaryCardFee).toBe(0);
+    expect(off.totalAnnualFee).toBe(on - 50);
+    await updateCard(repo, catalog, { cardId: id, supplementaryCard: true, now: NOW });
+    expect((await getWalletSummary(repo, catalog, { now: NOW })).cards[0].totalAnnualFee).toBe(on);
+    await updateCard(repo, catalog, { cardId: id, supplementaryCardFee: 75, now: NOW });
+    expect((await getWalletSummary(repo, catalog, { now: NOW })).cards[0].supplementaryCardFee).toBe(75);
+  });
+
+  it('rejects a negative supplementary fee', async () => {
+    const repo = newRepo();
+    await expect(
+      addCards(repo, catalog, { cards: [{ cardCatalogKey: 'card:csp', supplementaryCard: true, supplementaryCardFee: -5 }], now: NOW })
+    ).rejects.toBeDefined();
+  });
 });

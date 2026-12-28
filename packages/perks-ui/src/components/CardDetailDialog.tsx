@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 lifan-builds and contributors. Perks Reminder; Section 7 attribution terms in ATTRIBUTION.md.
-import { Fragment, useEffect, useRef } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import {
+  describeWalletFee,
   formatFee,
   safeHttpsUrl,
   type ImportedCardSummary,
@@ -109,13 +110,16 @@ export function CardDetailDialog({
   benefits,
   onClose,
   onToggleSupplementary,
+  onSaveSupplementaryFee,
 }: {
   imported?: ImportedCardSummary;
   walletCard?: WalletCard;
   benefits: WalletBenefit[];
   onClose: () => void;
   onToggleSupplementary?: (next: boolean) => void;
+  onSaveSupplementaryFee?: (fee: number) => void;
 }) {
+  const [feeDraft, setFeeDraft] = useState<string | null>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     headingRef.current?.focus();
@@ -169,11 +173,17 @@ export function CardDetailDialog({
         <dl className="facts">
           <dt>Annual fee</dt>
           <dd>
-            {imported
-              ? formatFee(imported.annualFee, imported.currency)
-              : walletCard?.annualFeeKnown
-                ? formatFee(walletCard.annualFeeAmount, walletCard.currency)
+            {walletCard
+              ? describeWalletFee(walletCard).total
+              : imported
+                ? formatFee(imported.annualFee, imported.currency)
                 : "Fee varies"}
+            {walletCard && describeWalletFee(walletCard).breakdown && (
+              <span className="muted">
+                {" "}
+                ({describeWalletFee(walletCard).breakdown})
+              </span>
+            )}
           </dd>
           {walletCard?.openedDate && (
             <>
@@ -216,6 +226,36 @@ export function CardDetailDialog({
             />
             <span>A supplementary card is enabled</span>
           </label>
+        )}
+        {walletCard?.supplementaryCard && onSaveSupplementaryFee && (
+          <div className="field">
+            <label htmlFor="supp-fee">
+              Supplementary card annual fee ({walletCard.currency})
+            </label>
+            <div className="row">
+              <input
+                id="supp-fee"
+                type="number"
+                min="0"
+                step="0.01"
+                value={feeDraft ?? String(walletCard.supplementaryCardFee ?? 0)}
+                onChange={(e) => setFeeDraft(e.target.value)}
+              />
+              <button
+                type="button"
+                className="btn"
+                disabled={
+                  feeDraft === null || feeDraft === "" || Number(feeDraft) < 0
+                }
+                onClick={() => {
+                  onSaveSupplementaryFee(Number(feeDraft));
+                  setFeeDraft(null);
+                }}
+              >
+                Save fee
+              </button>
+            </div>
+          </div>
         )}
 
         {benefits.length > 0 && (

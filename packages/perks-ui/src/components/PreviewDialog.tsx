@@ -31,6 +31,7 @@ export function PreviewDialog({
   const [last4, setLast4] = useState("");
   const [opened, setOpened] = useState("");
   const [supplementary, setSupplementary] = useState(false);
+  const [supplementaryFee, setSupplementaryFee] = useState("");
   const headingRef = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
@@ -66,6 +67,8 @@ export function PreviewDialog({
       if (nickname.trim()) input.nickname = nickname.trim();
       if (last4.trim()) input.lastFourDigits = last4.trim();
       if (supplementary) input.supplementaryCard = true;
+      if (supplementary && supplementaryFee !== "")
+        input.supplementaryCardFee = Number(supplementaryFee);
       if (/^\d{4}-\d{2}$/.test(opened)) input.openedDate = `${opened}-01`;
     }
     try {
@@ -231,6 +234,20 @@ export function PreviewDialog({
                 />
                 <span>A supplementary card is enabled</span>
               </label>
+              {supplementary && (
+                <label className="field">
+                  <span>
+                    Supplementary card annual fee ({preview?.card.currency})
+                  </span>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={supplementaryFee}
+                    onChange={(e) => setSupplementaryFee(e.target.value)}
+                  />
+                </label>
+              )}
               <p className="hint">
                 Saved only when "Add to my wallet" is checked.
               </p>

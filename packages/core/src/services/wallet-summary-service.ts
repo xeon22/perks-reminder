@@ -76,6 +76,10 @@ export interface WalletSummaryCard {
   annualFeeKnown: boolean;
   /** A supplementary (additional) card is enabled on this account. */
   supplementaryCard: boolean;
+  /** Annual fee of the supplementary card; 0 when none is enabled. Same currency as the card. */
+  supplementaryCardFee: number;
+  /** annualFeeAmount (when known) plus supplementaryCardFee: what this card costs per year. */
+  totalAnnualFee: number;
   currency: WalletCurrency;
   annualFeeDueDate: string | null;
   needsOpenedDate: boolean;
@@ -553,8 +557,10 @@ export async function getWalletSummary(
     const annualFeeAmount = card.annualFeeAmount ?? catalogCard?.annualFee ?? 0;
     const currency: WalletCurrency = catalogCard?.currency ?? 'USD';
     const annualFeeKnown = catalogCard?.annualFeeKnown !== false || annualFeeAmount > 0;
-    if (card.lifecycleStatus === CardLifecycleStatus.ACTIVE && annualFeeKnown) {
-      byCurrency[currency].annualFees += annualFeeAmount;
+    const supplementaryCardFee = card.supplementaryCard === true ? (card.supplementaryCardFee ?? 0) : 0;
+    const totalAnnualFee = (annualFeeKnown ? annualFeeAmount : 0) + supplementaryCardFee;
+    if (card.lifecycleStatus === CardLifecycleStatus.ACTIVE) {
+      byCurrency[currency].annualFees += totalAnnualFee;
     }
     const pendingCash = card.cardCatalogKey === 'card:bilt-palladium' && !card.openedDate
       ? state.benefitStatuses.find(s => s.creditCardId === card.id && s.benefitCatalogKey === BILT_OLD_CASH) : undefined;
@@ -585,6 +591,8 @@ export async function getWalletSummary(
       annualFeeAmount,
       annualFeeKnown,
       supplementaryCard: card.supplementaryCard === true,
+      supplementaryCardFee,
+      totalAnnualFee: Math.round(totalAnnualFee * 100) / 100,
       currency,
       annualFeeDueDate: card.annualFeeDueDate,
       needsOpenedDate,
