@@ -41,7 +41,7 @@ spec:
               containerPort: 8080
           env:
             - name: PERKS_UI_ALLOWED_HOSTS
-              value: "perks.example.com" # CHANGE ME: the public host name(s) of your ingress, comma separated.
+              value: "perks.pimentel.one" # public host name(s), comma separated; must match the ingress host
             - name: PERKS_UI_TOKEN # optional extra shared secret; see secret.example.yaml
               valueFrom:
                 secretKeyRef:

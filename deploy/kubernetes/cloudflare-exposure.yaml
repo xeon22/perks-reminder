@@ -1,0 +1,23 @@
+# Cloudflare tunnel route + Cloudflare Access (the authentication in front of the app), same as the
+# other apps here. The app itself has no login.
+apiVersion: cfzt.reid.ee/v1alpha1
+kind: CloudflareExposure
+metadata:
+  name: perks-reminder
+spec:
+  access:
+    applications:
+      - domains:
+          - perks.pimentel.one
+        name: root
+        policies:
+          - policyRef:
+              name: milton-private-local
+    enabled: true
+  hostname: perks.pimentel.one
+  origin:
+    host: perks-reminder.perks-reminder
+    port: 8080
+    protocol: http
+  tunnelRef:
+    name: milton-k8s

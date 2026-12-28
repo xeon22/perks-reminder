@@ -1,0 +1,29 @@
+# Local PV on the single node "aries", same pattern as the other apps in this cluster
+# (storageClass local-storage has no provisioner; the directory must exist on the node).
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: perks-reminder-data
+  labels:
+    app.kubernetes.io/name: perks-reminder
+spec:
+  accessModes: ["ReadWriteOnce"]
+  capacity:
+    storage: 1Gi
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: local-storage
+  volumeMode: Filesystem
+  claimRef:
+    apiVersion: v1
+    kind: PersistentVolumeClaim
+    name: perks-reminder-data
+    namespace: perks-reminder
+  local:
+    path: /data/storage/perks-reminder
+  nodeAffinity:
+    required:
+      nodeSelectorTerms:
+        - matchExpressions:
+            - key: kubernetes.io/hostname
+              operator: In
+              values: ["aries"]

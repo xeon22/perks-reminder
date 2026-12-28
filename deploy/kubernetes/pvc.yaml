@@ -8,6 +8,8 @@ metadata:
     app.kubernetes.io/name: perks-reminder
 spec:
   accessModes: ["ReadWriteOnce"]
+  storageClassName: local-storage
+  volumeName: perks-reminder-data
   resources:
     requests:
       storage: 1Gi

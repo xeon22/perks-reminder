@@ -1,0 +1,19 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: perks-reminder
+  labels:
+    app.kubernetes.io/name: perks-reminder
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: perks.pimentel.one # also listed in PERKS_UI_ALLOWED_HOSTS
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: perks-reminder
+                port:
+                  name: http
