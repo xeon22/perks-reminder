@@ -370,3 +370,27 @@ details .grid {
     transition: background 0.12s ease, filter 0.12s ease;
   }
 }
+
+.tabs {
+  display: flex;
+  gap: 4px;
+  margin-top: 14px;
+  border-bottom: 1px solid var(--line);
+}
+.tab {
+  padding: 8px 14px;
+  background: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+}
+.tab[aria-selected='true'] {
+  color: var(--text-strong);
+  border-bottom-color: var(--brand);
+}
+.list--stack li {
+  flex-direction: column;
+  gap: 2px;
+}

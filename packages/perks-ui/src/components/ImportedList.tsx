@@ -3,7 +3,7 @@
 import { formatFee, safeHttpsUrl, type ImportedCardSummary } from '../api';
 import { CardImageWell } from './CardImageWell';
 
-export function ImportedList({ cards }: { cards: ImportedCardSummary[] }) {
+export function ImportedList({ cards, onOpen }: { cards: ImportedCardSummary[]; onOpen: (card: ImportedCardSummary) => void }) {
   return (
     <section aria-labelledby="imported-heading">
       <h2 id="imported-heading">Imported cards</h2>
@@ -25,6 +25,9 @@ export function ImportedList({ cards }: { cards: ImportedCardSummary[] }) {
                   <p className="muted">
                     {card.trackedCount ?? 0} tracked · {card.skippedCount ?? 0} notes
                   </p>
+                  <button type="button" className="btn" aria-label={`Details for ${card.name}`} onClick={() => onOpen(card)}>
+                    Details
+                  </button>
                   {source && (
                     <a href={source} target="_blank" rel="noopener noreferrer nofollow">
                       {source.replace(/^https:\/\//, '')}

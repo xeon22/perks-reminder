@@ -1,0 +1,61 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (C) 2026 lifan-builds and contributors. Perks Reminder; Section 7 attribution terms in ATTRIBUTION.md.
+import { formatFee, type Currency, type Wallet, type WalletCard } from '../api';
+
+const money = (amount: number, currency: Currency) => formatFee(Math.round(amount * 100) / 100, currency);
+
+export function WalletView({ wallet, onOpen }: { wallet: Wallet; onOpen: (card: WalletCard) => void }) {
+  if (wallet.isEmpty || wallet.cards.length === 0) {
+    return <p className="hint">Your wallet is empty. Use the Add a card tab to find a card and add it to your wallet.</p>;
+  }
+  const currencies = (['USD', 'CAD'] as const).filter((c) => wallet.cards.some((card) => card.currency === c));
+  return (
+    <section aria-label="My wallet">
+      <section aria-label="Totals by currency" className="grid grid--cards">
+        {currencies.map((currency) => {
+          const t = wallet.totalsByCurrency[currency];
+          return (
+            <div className="card" key={currency}>
+              <div className="card__body">
+                <h3 className="card__title">{currency}</h3>
+                <p>Remaining {money(t.remaining, currency)}</p>
+                <p className="muted">
+                  Claimed {money(t.claimed, currency)} · Fees {money(t.annualFees, currency)} · Net {money(t.netRoi, currency)}
+                </p>
+              </div>
+            </div>
+          );
+        })}
+      </section>
+
+      <div className="grid grid--cards">
+        {wallet.cards.map((card) => {
+          const benefits = wallet.benefitStatuses.filter((b) => b.creditCardId === card.id);
+          return (
+            <article className="card" key={card.id}>
+              <div className="card__body">
+                <h3 className="card__title">{card.displayName}</h3>
+                <p className="card__meta">
+                  {card.issuer} · {card.currency}
+                  {card.lastFourDigits ? ` · •••• ${card.lastFourDigits}` : ''}
+                </p>
+                <p className="card__fee">{card.annualFeeKnown ? formatFee(card.annualFeeAmount, card.currency) : 'Fee varies'}</p>
+                <ul className="list">
+                  {benefits.map((b) => (
+                    <li key={b.id}>
+                      <span>{b.description}</span>
+                      <span className="muted">{b.isCompleted ? 'used' : `${money(b.remainingAmount, card.currency)} left`}</span>
+                    </li>
+                  ))}
+                </ul>
+                <button type="button" className="btn" aria-label={`Details for ${card.displayName}`} onClick={() => onOpen(card)}>
+                  Details
+                </button>
+              </div>
+            </article>
+          );
+        })}
+      </div>
+    </section>
+  );
+}

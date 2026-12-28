@@ -115,6 +115,7 @@ describe('App', () => {
     });
     const user = userEvent.setup();
     render(<App />);
+    await userEvent.click(screen.getByRole('tab', { name: /add a card/i }));
     await search(user);
     expect(await screen.findByText('Example Gold Card')).toBeInTheDocument();
     expect(screen.getByText('In catalog')).toBeInTheDocument();
@@ -133,6 +134,7 @@ describe('App', () => {
     });
     const user = userEvent.setup();
     const { container } = render(<App />);
+    await userEvent.click(screen.getByRole('tab', { name: /add a card/i }));
     await search(user);
     expect(await screen.findByText('<img src=x onerror=alert(1)>')).toBeInTheDocument();
     expect(container.querySelector('img[src="x"]')).toBeNull();
@@ -153,6 +155,7 @@ describe('App', () => {
     });
     const user = userEvent.setup();
     render(<App />);
+    await userEvent.click(screen.getByRole('tab', { name: /add a card/i }));
     await search(user);
     await user.click(await screen.findByRole('button', { name: /preview example gold card/i }));
 
@@ -208,6 +211,7 @@ describe('App', () => {
       make(status, code, message);
       const user = userEvent.setup();
       const { unmount } = render(<App />);
+    await userEvent.click(screen.getByRole('tab', { name: /add a card/i }));
       await search(user);
       await user.click(await screen.findByRole('button', { name: /preview example gold card/i }));
       const dialog = await screen.findByRole('dialog');
@@ -227,6 +231,7 @@ describe('App', () => {
     });
     const user = userEvent.setup();
     render(<App />);
+    await userEvent.click(screen.getByRole('tab', { name: /add a card/i }));
     await search(user, 'zzz');
     expect(await screen.findByText(/no matching us or canadian cards/i)).toBeInTheDocument();
     await user.clear(screen.getByLabelText(/search cards/i));
@@ -242,6 +247,7 @@ describe('App', () => {
     });
     const user = userEvent.setup();
     render(<App />);
+    await userEvent.click(screen.getByRole('tab', { name: /add a card/i }));
     expect(screen.getByRole('contentinfo')).toHaveTextContent(/CC BY 4\.0/);
     expect(screen.getByRole('contentinfo')).toHaveTextContent(/modified/i);
     await search(user);
@@ -249,5 +255,97 @@ describe('App', () => {
     await screen.findByRole('dialog');
     await user.keyboard('{Escape}');
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+});
+
+const fullImported = imported({
+  country: 'ca',
+  benefits: [
+    { catalogKey: 'benefit:oc:ca-example-gold:travel', description: '$100 annual travel credit', category: 'credit', maxAmount: 100, frequency: 'YEARLY' },
+  ],
+  notes: [{ id: 'nexus', title: 'NEXUS credit', category: 'credit', description: 'Reimbursed once every four years.' }],
+  sources: ['https://bank.example.com/terms', 'javascript:alert(1)'],
+  openCardUrl: 'https://opencard.example.workers.dev/v1/cards/ca-example-gold',
+  provenance: { lastVerified: '2026-10-22', attribution: 'OpenCard DB', license: 'CC-BY-4.0' },
+});
+
+const wallet = {
+  isEmpty: false,
+  totals: { claimedUsd: 20, remainingUsd: 180, annualFeesUsd: 95, netRoiUsd: -75 },
+  totalsByCurrency: {
+    USD: { claimed: 20, remaining: 180, annualFees: 95, netRoi: -75 },
+    CAD: { claimed: 0, remaining: 100, annualFees: 250, netRoi: -250 },
+  },
+  cards: [
+    { id: 'w1', cardCatalogKey: 'card:csp', name: 'Chase Sapphire Preferred', displayName: 'Sapphire (Mark)', issuer: 'Chase', nickname: null, lastFourDigits: '1234', openedDate: '2025-01-01', annualFeeAmount: 95, annualFeeKnown: true, currency: 'USD', annualFeeDueDate: '2027-01-01' },
+    { id: 'w2', cardCatalogKey: 'card:oc:ca-example-gold', name: 'Example Gold Card', displayName: 'Example Gold Card', issuer: 'Example Bank', nickname: null, lastFourDigits: null, openedDate: null, annualFeeAmount: 0, annualFeeKnown: false, currency: 'CAD', annualFeeDueDate: null },
+  ],
+  benefitStatuses: [
+    { id: 's1', creditCardId: 'w1', description: '$50 hotel credit', category: 'credit', frequency: 'YEARLY', maxAmount: 50, usedAmount: 20, remainingAmount: 30, isCompleted: false, cycleEndDate: '2026-12-31', daysUntilCycleEnd: 4 },
+    { id: 's2', creditCardId: 'w2', description: '$100 annual travel credit', category: 'credit', frequency: 'YEARLY', maxAmount: 100, usedAmount: 0, remainingAmount: 100, isCompleted: false, cycleEndDate: '2027-03-01', daysUntilCycleEnd: 60 },
+  ],
+};
+
+describe('My wallet and card details', () => {
+  const setup = () =>
+    mockFetch({
+      'GET /api/imported': () => ({ body: { cards: [fullImported] } }),
+      'GET /api/wallet': () => ({ body: wallet }),
+    });
+
+  it('opens on My wallet with cards, per-currency totals, and benefits', async () => {
+    setup();
+    render(<App />);
+    expect(await screen.findByText('Sapphire (Mark)')).toBeInTheDocument();
+    expect(screen.getByText(/•••• 1234/)).toBeInTheDocument();
+    const totals = screen.getByLabelText(/totals/i);
+    expect(within(totals).getByText(/\$180/)).toBeInTheDocument();
+    expect(within(totals).getByText(/CA\$100/)).toBeInTheDocument();
+    expect(screen.getByText('$50 hotel credit')).toBeInTheDocument();
+    expect(screen.getAllByText(/Fee varies/).length).toBeGreaterThan(0);
+  });
+
+  it('shows the imported card details from the wallet, with notes and only https sources', async () => {
+    setup();
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await screen.findByRole('button', { name: /details for example gold card/i }));
+    const dialog = await screen.findByRole('dialog', { name: /example gold card/i });
+    expect(within(dialog).getAllByText('$100 annual travel credit')).toHaveLength(2); // wallet usage + imported definition
+    expect(within(dialog).getByText('NEXUS credit')).toBeInTheDocument();
+    expect(within(dialog).getByText(/reimbursed once every four years/i)).toBeInTheDocument();
+    expect(within(dialog).getByText(/2026-10-22/)).toBeInTheDocument();
+    expect(within(dialog).getByRole('link', { name: /bank\.example\.com\/terms/ })).toHaveAttribute('href', 'https://bank.example.com/terms');
+    expect(dialog.innerHTML).not.toContain('javascript:');
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('opens the same details from the imported list on the Add a card tab', async () => {
+    setup();
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(screen.getByRole('tab', { name: /add a card/i }));
+    await user.click(await screen.findByRole('button', { name: /details for example gold card/i }));
+    expect(await screen.findByRole('dialog', { name: /example gold card/i })).toBeInTheDocument();
+  });
+
+  it('shows wallet details for a curated card without an imported record', async () => {
+    setup();
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await screen.findByRole('button', { name: /details for sapphire \(mark\)/i }));
+    const dialog = await screen.findByRole('dialog', { name: /sapphire/i });
+    expect(within(dialog).getByText('$50 hotel credit')).toBeInTheDocument();
+    expect(within(dialog).queryByText(/opencard/i)).not.toBeInTheDocument();
+  });
+
+  it('explains an empty wallet and points to Add a card', async () => {
+    mockFetch({
+      'GET /api/imported': () => ({ body: { cards: [] } }),
+      'GET /api/wallet': () => ({ body: { ...wallet, isEmpty: true, cards: [], benefitStatuses: [] } }),
+    });
+    render(<App />);
+    expect(await screen.findByText(/your wallet is empty/i)).toBeInTheDocument();
   });
 });

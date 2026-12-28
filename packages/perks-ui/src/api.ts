@@ -38,9 +38,53 @@ export interface ImportedCardSummary {
   sourceUrl: string | null;
   openCardUrl: string;
   sources?: string[];
-  provenance: { lastVerified: string };
+  provenance: { lastVerified: string; attribution?: string; license?: string };
   trackedCount?: number;
   skippedCount?: number;
+  benefits?: Array<{ catalogKey: string; description: string; maxAmount: number; frequency: string }>;
+  notes?: Array<{ id: string; title: string; category: string; description: string }>;
+}
+
+export interface WalletCard {
+  id: string;
+  cardCatalogKey: string;
+  name: string;
+  displayName: string;
+  issuer: string;
+  nickname: string | null;
+  lastFourDigits: string | null;
+  openedDate: string | null;
+  annualFeeAmount: number;
+  annualFeeKnown: boolean;
+  currency: Currency;
+  annualFeeDueDate: string | null;
+}
+
+export interface WalletBenefit {
+  id: string;
+  creditCardId: string | null;
+  description: string;
+  frequency: string;
+  maxAmount: number;
+  usedAmount: number;
+  remainingAmount: number;
+  isCompleted: boolean;
+  cycleEndDate: string;
+  daysUntilCycleEnd: number;
+}
+
+export interface WalletTotals {
+  claimed: number;
+  remaining: number;
+  annualFees: number;
+  netRoi: number;
+}
+
+export interface Wallet {
+  isEmpty: boolean;
+  totalsByCurrency: Record<Currency, WalletTotals>;
+  cards: WalletCard[];
+  benefitStatuses: WalletBenefit[];
 }
 
 export interface Preview {
@@ -120,7 +164,7 @@ export const importCard = (input: ImportInput) =>
 
 export const listImported = () => request<{ cards: ImportedCardSummary[] }>('/api/imported');
 
-export const getWallet = () => request<unknown>('/api/wallet');
+export const getWallet = () => request<Wallet>('/api/wallet');
 
 /** Returns the URL only when it is a plain https URL, otherwise null. */
 export function safeHttpsUrl(value: string | null | undefined): string | null {

@@ -3,16 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { describeError, formatFee, importCard, previewCard, safeHttpsUrl, type ImportInput, type ImportResult, type Preview } from '../api';
 import { CardImageWell } from './CardImageWell';
-
-function ExternalLink({ url }: { url: string | null | undefined }) {
-  const safe = safeHttpsUrl(url);
-  if (!safe) return null;
-  return (
-    <a href={safe} target="_blank" rel="noopener noreferrer nofollow">
-      {safe.replace(/^https:\/\//, '')}
-    </a>
-  );
-}
+import { ExternalLink } from './ExternalLink';
 
 export function PreviewDialog({
   openCardId,
