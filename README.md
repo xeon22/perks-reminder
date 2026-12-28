@@ -154,7 +154,7 @@ perks-reminder ui        # or do the same from the browser (http://127.0.0.1:<po
 
 The image runs `perks-reminder ui` (UI and JSON API only; no HTTP MCP). The app has no login: put it behind an authenticating ingress. A non-loopback bind needs `--trust-proxy-auth` and `PERKS_UI_ALLOWED_HOSTS` (public host names); `PERKS_UI_TOKEN` adds an optional shared secret. One replica, `Recreate`, ledger on `/data`. See [deploy/kubernetes/README.md](deploy/kubernetes/README.md). CI publishes `ghcr.io/<owner>/perks-reminder-ui` (tags: version, `latest`, `sha-<short>`) on pushes to `custom`; the package is private until you make it public in GitHub package settings.
 
-## Release 0.6.6 (UI: My wallet, card details, add imported cards to the wallet, full card details, version footer, supplementary card flag and fee) and 0.6.0
+## Release 0.6.7 (UI: My wallet, card details, add imported cards to the wallet, full card details, version footer, supplementary card flag and fee, claiming benefits) and 0.6.0
 
 - **Added:** OpenCard import (`search_opencard`, `import_card`, `list_imported_cards`, `opencard` CLI), the local web UI (`perks-reminder ui`, new `packages/perks-ui`), ledger schema 2.1, currency-aware wallet totals, container image and Kubernetes manifests.
 - **Breaking:** hosted Web sync is removed: `auth login|status|logout`, `pull`, and `push` no longer exist, and credentials are no longer stored. Use `export`/`import` to move a ledger.
