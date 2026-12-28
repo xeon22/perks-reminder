@@ -7,10 +7,12 @@ export function ImportedList({
   cards,
   onOpen,
   onAdd,
+  onRefresh,
 }: {
   cards: ImportedCardSummary[];
   onOpen: (card: ImportedCardSummary) => void;
   onAdd: (card: ImportedCardSummary) => void;
+  onRefresh: (card: ImportedCardSummary) => void;
 }) {
   return (
     <section aria-labelledby="imported-heading">
@@ -55,6 +57,14 @@ export function ImportedList({
                     onClick={() => onOpen(card)}
                   >
                     Details
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn--ghost"
+                    aria-label={`Refresh ${card.name} from OpenCard`}
+                    onClick={() => onRefresh(card)}
+                  >
+                    Refresh
                   </button>
                   {source && (
                     <a

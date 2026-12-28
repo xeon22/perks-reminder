@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 lifan-builds and contributors. Perks Reminder; Section 7 attribution terms in ATTRIBUTION.md.
-import { useEffect, useRef } from "react";
+import { Fragment, useEffect, useRef } from "react";
 import {
   formatFee,
   safeHttpsUrl,
@@ -10,6 +10,97 @@ import {
 } from "../api";
 import { CardImageWell } from "./CardImageWell";
 import { ExternalLink } from "./ExternalLink";
+
+const NOTE_LABELS: Record<string, string> = {
+  insurance: "Insurance",
+  credit: "Credits to verify",
+  other: "Other benefits",
+  lounge: "Lounge access",
+  travel: "Travel benefits",
+};
+
+function noteGroups(notes: NonNullable<ImportedCardSummary["notes"]>) {
+  const groups = new Map<string, typeof notes>();
+  for (const note of notes) {
+    const label =
+      NOTE_LABELS[note.category] ??
+      `${note.category.charAt(0).toUpperCase()}${note.category.slice(1)} benefits`;
+    groups.set(label, [...(groups.get(label) ?? []), note]);
+  }
+  return [...groups.entries()].map(([label, list]) => ({ label, notes: list }));
+}
+
+/** Rewards, sign-up bonus, rates and fees published for the card. Text only. */
+function CardReference({ imported }: { imported: ImportedCardSummary }) {
+  const d = imported.details;
+  if (!d) return null;
+  const rows: Array<[string, string]> = [];
+  if (d.signupBonus) rows.push(["Sign-up bonus", d.signupBonus]);
+  if (d.apr) rows.push(["APR", d.apr]);
+  if (d.fxFee) rows.push(["Foreign transaction fee", d.fxFee]);
+  if (d.firstYearFee !== undefined)
+    rows.push(["First-year fee", formatFee(d.firstYearFee, imported.currency)]);
+  if (d.feeWaiver) rows.push(["Fee waiver", d.feeWaiver]);
+  if (d.creditRequired) rows.push(["Credit needed", d.creditRequired]);
+  if (d.networkTier || imported.network)
+    rows.push([
+      "Network",
+      [imported.network, d.networkTier].filter(Boolean).join(" "),
+    ]);
+  return (
+    <>
+      {d.rewards && (
+        <section aria-label="Rewards">
+          <h3>
+            Rewards
+            {d.rewards.currencyLabel ? ` (${d.rewards.currencyLabel})` : ""}
+          </h3>
+          <ul className="list">
+            {d.rewards.categories.map((c) => (
+              <li key={c.label}>
+                <span>{c.label}</span>
+                {c.rate !== undefined && (
+                  <span className="muted">{c.rate}x</span>
+                )}
+              </li>
+            ))}
+            {d.rewards.baseRate && (
+              <li>
+                <span>{d.rewards.baseRate}</span>
+              </li>
+            )}
+          </ul>
+          {d.rewards.redemptionNotes && (
+            <p className="muted">{d.rewards.redemptionNotes}</p>
+          )}
+        </section>
+      )}
+      {rows.length > 0 && (
+        <dl className="facts">
+          {rows.map(([label, value]) => (
+            <Fragment key={label}>
+              <dt>{label}</dt>
+              <dd>{value}</dd>
+            </Fragment>
+          ))}
+        </dl>
+      )}
+      {d.travelPerks && d.travelPerks.length > 0 && (
+        <section aria-label="Travel perks">
+          <h3>Travel perks</h3>
+          <ul className="list">
+            {d.travelPerks.map((perk) => (
+              <li key={perk}>
+                <span>{perk}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {d.upstreamNotes && <p className="muted">{d.upstreamNotes}</p>}
+    </>
+  );
+}
 
 /** Details for an imported card, a wallet card, or both. */
 export function CardDetailDialog({
@@ -154,21 +245,29 @@ export function CardDetailDialog({
               </ul>
             )}
 
-            {(imported.notes ?? []).length > 0 && (
-              <>
-                <h3>Notes to verify ({imported.notes?.length})</h3>
+            <CardReference imported={imported} />
+            {noteGroups(imported.notes ?? []).map(({ label, notes }) => (
+              <section key={label} aria-label={label}>
+                <h3>
+                  {label} ({notes.length})
+                </h3>
                 <ul className="list list--stack">
-                  {(imported.notes ?? []).map((n) => (
+                  {notes.map((n) => (
                     <li key={n.id}>
                       <strong>{n.title}</strong>
                       {n.description && (
                         <span className="muted">{n.description}</span>
                       )}
+                      {n.conditions && (
+                        <span className="muted">
+                          Conditions: {n.conditions}
+                        </span>
+                      )}
                     </li>
                   ))}
                 </ul>
-              </>
-            )}
+              </section>
+            ))}
 
             {sources.length > 0 && (
               <>

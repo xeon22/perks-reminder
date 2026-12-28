@@ -192,6 +192,23 @@ function summarizeTracked(card: ImportedCardRecord): TrackedBenefitSummary[] {
   }));
 }
 
+/**
+ * True when the incoming record is newer, or carries different content than the stored one
+ * (for example fields this version now keeps). Retrieval timestamps alone never count.
+ */
+function shouldUpdate(existing: ImportedCardRecord, incoming: ImportedCardRecord): boolean {
+  if (incoming.provenance.lastVerified > existing.provenance.lastVerified) return true;
+  if (incoming.provenance.lastVerified < existing.provenance.lastVerified) return false;
+  const comparable = (card: ImportedCardRecord) => {
+    const { importedAt: _importedAt, provenance, ...rest } = mergeForUpdate(existing, card);
+    const { retrievedAt: _retrievedAt, ...stableProvenance } = provenance;
+    return JSON.stringify({ ...rest, provenance: stableProvenance });
+  };
+  const { importedAt: _i, provenance: existingProvenance, ...existingRest } = existing;
+  const { retrievedAt: _r, ...existingStable } = existingProvenance;
+  return comparable(incoming) !== JSON.stringify({ ...existingRest, provenance: existingStable });
+}
+
 /** Fetches and maps a card exactly as importOpenCardCard would, without writing anything. */
 export async function previewOpenCardCard(
   repo: LedgerRepository,
@@ -203,7 +220,7 @@ export async function previewOpenCardCard(
   const existing = (await repo.listImportedCards()).find((c) => c.id === mapped.id);
   const wouldChange = !existing
     ? 'created'
-    : mapped.provenance.lastVerified > existing.provenance.lastVerified
+    : shouldUpdate(existing, mapped)
       ? 'updated'
       : 'unchanged';
   return {
@@ -241,7 +258,7 @@ export async function importOpenCardCard(
       let change: 'created' | 'updated' | 'unchanged';
       let stored: ImportedCardRecord;
 
-      if (existing && mapped.provenance.lastVerified <= existing.provenance.lastVerified) {
+      if (existing && !shouldUpdate(existing, mapped)) {
         change = 'unchanged';
         stored = existing;
       } else {

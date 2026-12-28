@@ -8,6 +8,7 @@ export const OpenCardBenefitSchema = z.object({
   title: z.string().min(1),
   category: z.string().min(1),
   description: z.string().default(''),
+  details: z.object({ conditions: z.string().nullish() }).passthrough().nullish(),
 });
 
 export const OpenCardCardSchema = z.object({
@@ -17,15 +18,44 @@ export const OpenCardCardSchema = z.object({
   country: z.string().min(1),
   issuer: z.string().min(1),
   network: z.string().nullish(),
+  network_tier: z.string().nullish(),
   type: z.string().nullish(),
   segment: z.string().nullish(),
   status: z.string().min(1),
   annual_fee: z
-    .object({ amount: z.number().finite().nonnegative().nullish(), currency: z.string().nullish() })
+    .object({
+      amount: z.number().finite().nonnegative().nullish(),
+      currency: z.string().nullish(),
+      first_year: z.number().finite().nonnegative().nullish(),
+      waiver_conditions: z.string().nullish(),
+    })
     .nullish(),
+  apr: z
+    .object({
+      purchase: z
+        .object({ min: z.number().nullish(), max: z.number().nullish(), type: z.string().nullish() })
+        .nullish(),
+      notes: z.string().nullish(),
+    })
+    .nullish(),
+  fx_fee: z.object({ percent: z.number().nullish(), notes: z.string().nullish() }).nullish(),
+  credit_required: z.object({ score_band: z.string().nullish(), notes: z.string().nullish() }).nullish(),
+  signup_bonus: z.object({ description: z.string().nullish() }).nullish(),
+  travel_perks: z
+    .object({
+      lounge_access: z.unknown().nullish(),
+      tsa_precheck_credit: z.unknown().nullish(),
+      global_entry_credit: z.unknown().nullish(),
+      free_checked_bags: z.unknown().nullish(),
+      hotel_status: z.unknown().nullish(),
+      other: z.array(z.string()).nullish(),
+    })
+    .nullish(),
+  notes: z.string().nullish(),
   rewards: z
     .object({
       currency_label: z.string().nullish(),
+      redemption_notes: z.string().nullish(),
       base_rate: z
         .object({ points_per_dollar: z.number().nullish(), description: z.string().nullish() })
         .nullish(),

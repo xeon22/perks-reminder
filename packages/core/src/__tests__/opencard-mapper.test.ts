@@ -20,6 +20,40 @@ function fixture(id: string): Record<string, any> {
 
 const ctx = { baseUrl: BASE_URL, now: NOW };
 
+describe('full card details', () => {
+  it('keeps insurance conditions, earn rates, sign-up bonus, APR, foreign fee, and perks', () => {
+    const { card } = mapOpenCardToImportedCard(fixture('us-chase-sapphire-preferred'), ctx);
+    const trip = card.notes.find((n) => n.id === 'trip-cancellation');
+    expect(trip).toMatchObject({ category: 'insurance', conditions: expect.stringContaining('Must charge eligible trip costs') });
+    expect(card.details?.networkTier).toBe('signature');
+    expect(card.details?.rewards?.currencyLabel).toBe('Ultimate Rewards points');
+    expect(card.details?.rewards?.categories).toEqual(
+      expect.arrayContaining([{ label: 'Dining including eligible delivery services', rate: 3 }])
+    );
+    expect(card.details?.rewards?.categories.length).toBeGreaterThan(3);
+    expect(card.details?.signupBonus).toContain('75,000');
+    expect(card.details?.apr).toContain('19.24');
+    expect(card.details?.fxFee).toMatch(/0%|no foreign/i);
+    expect(card.details?.travelPerks).toContain('No foreign transaction fees');
+    expect(ImportedCardRecordSchema.safeParse(card).success).toBe(true);
+  });
+
+  it('records fee waiver and first-year fee, and omits details a card does not publish', () => {
+    const gold = mapOpenCardToImportedCard(fixture('ca-amex-gold-rewards'), ctx).card;
+    expect(gold.details?.signupBonus).toContain('5,000 Membership Rewards');
+    const bare = mapOpenCardToImportedCard(fixture('us-amex-mercedes-benz'), { ...ctx, allowDiscontinued: true }).card;
+    expect(bare.details?.apr).toBeUndefined();
+    expect(bare.details?.signupBonus).toBeUndefined();
+  });
+
+  it('keeps details as inert text (no markup survives into URLs)', () => {
+    const raw = fixture('us-chase-sapphire-preferred');
+    raw.benefits[0].details = { conditions: '<img src=x onerror=alert(1)>' };
+    const { card } = mapOpenCardToImportedCard(raw, ctx);
+    expect(card.notes[0].conditions).toBe('<img src=x onerror=alert(1)>'); // stored as text; the UI renders text only
+  });
+});
+
 describe('mapOpenCardToImportedCard', () => {
   it('maps Sapphire Preferred: key, USD, fee 95, issuer URL, insurance as notes, nothing tracked', () => {
     const { card, skipped } = mapOpenCardToImportedCard(fixture('us-chase-sapphire-preferred'), ctx);

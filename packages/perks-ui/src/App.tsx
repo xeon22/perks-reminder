@@ -192,6 +192,9 @@ export default function App() {
               cards={imported}
               onOpen={(card) => setDetail({ imported: card })}
               onAdd={startAdd}
+              onRefresh={(card) =>
+                setPreviewId(card.cardCatalogKey.replace(/^card:oc:/, ""))
+              }
             />
           </>
         )}

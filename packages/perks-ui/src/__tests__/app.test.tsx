@@ -667,3 +667,128 @@ describe("Add an imported card to the wallet", () => {
     ).toBeInTheDocument();
   });
 });
+
+describe("Full card details", () => {
+  const rich = imported({
+    network: "visa",
+    benefits: [],
+    notes: [
+      {
+        id: "trip",
+        title: "Trip Cancellation Insurance",
+        category: "insurance",
+        description: "Covers prepaid trip costs.",
+        conditions: "Must charge trip costs to the card.",
+      },
+      {
+        id: "cdw",
+        title: "Primary Rental CDW",
+        category: "insurance",
+        description: "Primary coverage on rentals.",
+      },
+      {
+        id: "dash",
+        title: "DashPass",
+        category: "other",
+        description: "Promotional subscription.",
+      },
+    ],
+    details: {
+      networkTier: "signature",
+      rewards: {
+        currencyLabel: "Ultimate Rewards points",
+        baseRate: "1x on other purchases",
+        categories: [
+          { label: "Dining", rate: 3 },
+          { label: "Travel through the portal", rate: 5 },
+        ],
+        redemptionNotes: "Points transfer to partners.",
+      },
+      signupBonus: "Earn 75,000 points after $5,000 in 3 months.",
+      apr: "Purchase 19.24%–27.49% variable",
+      fxFee: "0% — No foreign transaction fees.",
+      firstYearFee: 0,
+      feeWaiver: "Waived the first year.",
+      travelPerks: ["Lounge access: priority pass"],
+      upstreamNotes: "Refreshed from the issuer page.",
+    },
+  });
+
+  it("groups insurance and other benefits with their conditions, and shows rewards, bonus, APR, and fees", async () => {
+    const calls = mockFetch({
+      "GET /api/imported": () => ({ body: { cards: [rich] } }),
+      "GET /api/wallet": () => ({
+        body: { ...wallet, isEmpty: true, cards: [], benefitStatuses: [] },
+      }),
+    });
+    void calls;
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(screen.getByRole("tab", { name: /add a card/i }));
+    await user.click(
+      await screen.findByRole("button", {
+        name: /details for example gold card/i,
+      }),
+    );
+    const dialog = await screen.findByRole("dialog", {
+      name: /example gold card/i,
+    });
+
+    const insurance = within(dialog).getByRole("region", {
+      name: /insurance/i,
+    });
+    expect(
+      within(insurance).getByText("Trip Cancellation Insurance"),
+    ).toBeInTheDocument();
+    expect(
+      within(insurance).getByText(/must charge trip costs to the card/i),
+    ).toBeInTheDocument();
+    expect(
+      within(insurance).getByText("Primary Rental CDW"),
+    ).toBeInTheDocument();
+    expect(
+      within(
+        within(dialog).getByRole("region", { name: /other benefits/i }),
+      ).getByText("DashPass"),
+    ).toBeInTheDocument();
+
+    const rewards = within(dialog).getByRole("region", { name: /rewards/i });
+    expect(
+      within(rewards).getByText(/Ultimate Rewards points/),
+    ).toBeInTheDocument();
+    expect(within(rewards).getByText(/Dining/)).toBeInTheDocument();
+    expect(within(rewards).getByText(/3x/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/75,000 points/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/19\.24%/)).toBeInTheDocument();
+    expect(
+      within(dialog).getByText(/no foreign transaction fees/i),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByText(/lounge access: priority pass/i),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByText(/waived the first year/i),
+    ).toBeInTheDocument();
+  });
+
+  it("offers a refresh that re-reads the card from OpenCard", async () => {
+    mockFetch({
+      "GET /api/imported": () => ({ body: { cards: [rich] } }),
+      "GET /api/wallet": () => ({
+        body: { ...wallet, isEmpty: true, cards: [], benefitStatuses: [] },
+      }),
+      "GET /api/opencard/preview": () => ({ body: preview }),
+    });
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(screen.getByRole("tab", { name: /add a card/i }));
+    await user.click(
+      await screen.findByRole("button", {
+        name: /refresh example gold card from opencard/i,
+      }),
+    );
+    expect(
+      await screen.findByRole("dialog", { name: /example gold card/i }),
+    ).toBeInTheDocument();
+  });
+});

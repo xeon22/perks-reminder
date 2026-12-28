@@ -38,6 +38,8 @@ export const ImportedNoteSchema = z.object({
   title: z.string().min(1),
   category: z.string().min(1),
   description: z.string(),
+  /** Conditions or fine print published with the benefit (text only). */
+  conditions: z.string().max(1000).optional(),
 });
 export type ImportedNote = z.infer<typeof ImportedNoteSchema>;
 
@@ -51,6 +53,28 @@ export const ImportedCardProvenanceSchema = z.object({
   attribution: z.string().min(1),
   modifications: z.string().min(1),
 });
+
+/** Reference details published for the card. All plain text; none of it is tracked or computed on. */
+export const ImportedCardDetailsSchema = z.object({
+  networkTier: z.string().max(60).optional(),
+  rewards: z
+    .object({
+      currencyLabel: z.string().max(100).optional(),
+      baseRate: z.string().max(300).optional(),
+      categories: z.array(z.object({ label: z.string().max(300), rate: z.number().finite().optional() })).max(40),
+      redemptionNotes: z.string().max(1000).optional(),
+    })
+    .optional(),
+  signupBonus: z.string().max(1000).optional(),
+  apr: z.string().max(500).optional(),
+  fxFee: z.string().max(300).optional(),
+  firstYearFee: z.number().finite().nonnegative().optional(),
+  feeWaiver: z.string().max(500).optional(),
+  travelPerks: z.array(z.string().max(300)).max(30).optional(),
+  creditRequired: z.string().max(300).optional(),
+  upstreamNotes: z.string().max(1500).optional(),
+});
+export type ImportedCardDetails = z.infer<typeof ImportedCardDetailsSchema>;
 
 export const ImportedCardRecordSchema = z
   .object({
@@ -68,6 +92,7 @@ export const ImportedCardRecordSchema = z
     segment: z.string().optional(),
     imageUrl: HttpsUrlSchema.optional(),
     rewardsSummary: z.string().optional(),
+    details: ImportedCardDetailsSchema.optional(),
     benefits: z.array(ImportedBenefitDefSchema),
     notes: z.array(ImportedNoteSchema),
     sourceUrl: HttpsUrlSchema.nullable(),

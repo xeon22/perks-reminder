@@ -52,7 +52,26 @@ export interface ImportedCardSummary {
     title: string;
     category: string;
     description: string;
+    conditions?: string;
   }>;
+  network?: string;
+  details?: {
+    networkTier?: string;
+    rewards?: {
+      currencyLabel?: string;
+      baseRate?: string;
+      categories: Array<{ label: string; rate?: number }>;
+      redemptionNotes?: string;
+    };
+    signupBonus?: string;
+    apr?: string;
+    fxFee?: string;
+    firstYearFee?: number;
+    feeWaiver?: string;
+    travelPerks?: string[];
+    creditRequired?: string;
+    upstreamNotes?: string;
+  };
 }
 
 export interface WalletCard {

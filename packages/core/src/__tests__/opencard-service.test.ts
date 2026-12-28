@@ -88,6 +88,24 @@ describe('importOpenCardCard', () => {
     expect(JSON.stringify(summary)).toContain('Gold Rewards');
   });
 
+  it('refreshes a stored record whose content is older than the mapper even when lastVerified is unchanged', async () => {
+    const repo = newRepo();
+    const port = fakePort({ 'ca-amex-gold-rewards': caCard() });
+    await importOpenCardCard(repo, catalog, port, { ...base, openCardId: 'ca-amex-gold-rewards' });
+    const stored = (await repo.listImportedCards())[0];
+    const { details: _details, ...legacy } = stored; // a record imported before details were kept
+    await repo.upsertImportedCard(legacy as typeof stored, audit, { now: NOW });
+    expect((await repo.listImportedCards())[0].details).toBeUndefined();
+
+    const preview = await previewOpenCardCard(repo, catalog, port, { openCardId: 'ca-amex-gold-rewards', now: NOW });
+    expect(preview.wouldChange).toBe('updated');
+    const again = await importOpenCardCard(repo, catalog, port, { ...base, openCardId: 'ca-amex-gold-rewards' });
+    expect(again.change).toBe('updated');
+    expect((await repo.listImportedCards())[0].details?.signupBonus).toContain('Membership Rewards');
+    const third = await importOpenCardCard(repo, catalog, port, { ...base, openCardId: 'ca-amex-gold-rewards' });
+    expect(third.change).toBe('unchanged');
+  });
+
   it('is unchanged when the same data is imported again', async () => {
     const repo = newRepo();
     const port = fakePort({ 'ca-amex-gold-rewards': caCard() });

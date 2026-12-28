@@ -4,6 +4,7 @@ import {
   HttpsUrlSchema,
   ImportedCardRecordSchema,
   type ImportedBenefitDef,
+  type ImportedCardDetails,
   type ImportedCardRecord,
   type ImportedNote,
 } from '../catalog/imported-cards.js';
@@ -200,6 +201,82 @@ function summarizeRewards(rewards: OpenCardCard['rewards']): string | undefined 
   return summary || undefined;
 }
 
+const clip = (value: string | null | undefined, max: number): string | undefined => {
+  const text = value?.replace(/\s+/g, ' ').trim();
+  return text ? text.slice(0, max) : undefined;
+};
+
+function buildDetails(src: OpenCardCard): ImportedCardDetails | undefined {
+  const details: ImportedCardDetails = {};
+  if (src.network_tier) details.networkTier = clip(src.network_tier, 60);
+
+  const rewards = src.rewards;
+  if (rewards) {
+    const categories = (rewards.categories ?? []).slice(0, 40).map((c) => ({
+      label: c.label.slice(0, 300),
+      ...(c.points_per_dollar != null ? { rate: c.points_per_dollar } : {}),
+    }));
+    const baseRate = clip(rewards.base_rate?.description ?? (rewards.base_rate?.points_per_dollar != null ? `${rewards.base_rate.points_per_dollar}x on other purchases` : undefined), 300);
+    const currencyLabel = clip(rewards.currency_label, 100);
+    const redemptionNotes = clip(rewards.redemption_notes, 1000);
+    if (categories.length || baseRate || currencyLabel || redemptionNotes) {
+      details.rewards = {
+        ...(currencyLabel ? { currencyLabel } : {}),
+        ...(baseRate ? { baseRate } : {}),
+        categories,
+        ...(redemptionNotes ? { redemptionNotes } : {}),
+      };
+    }
+  }
+
+  const bonus = clip(src.signup_bonus?.description, 1000);
+  if (bonus) details.signupBonus = bonus;
+
+  const purchase = src.apr?.purchase;
+  if (purchase && (purchase.min != null || purchase.max != null)) {
+    const range = purchase.min != null && purchase.max != null && purchase.min !== purchase.max ? `${purchase.min}%–${purchase.max}%` : `${purchase.max ?? purchase.min}%`;
+    details.apr = `Purchase ${range}${purchase.type ? ` ${purchase.type}` : ''}`.slice(0, 500);
+  } else if (clip(src.apr?.notes, 500)) {
+    details.apr = clip(src.apr?.notes, 500);
+  }
+
+  const fx = src.fx_fee;
+  if (fx && (fx.percent != null || fx.notes)) {
+    details.fxFee = [fx.percent != null ? `${fx.percent}%` : null, clip(fx.notes, 250)].filter(Boolean).join(' — ');
+  }
+
+  if (src.annual_fee?.first_year != null && src.annual_fee.first_year !== src.annual_fee.amount) {
+    details.firstYearFee = src.annual_fee.first_year;
+  }
+  const waiver = clip(src.annual_fee?.waiver_conditions, 500);
+  if (waiver) details.feeWaiver = waiver;
+
+  const perks = src.travel_perks;
+  if (perks) {
+    const named: Array<[string, unknown]> = [
+      ['Lounge access', perks.lounge_access],
+      ['TSA PreCheck credit', perks.tsa_precheck_credit],
+      ['Global Entry credit', perks.global_entry_credit],
+      ['Free checked bags', perks.free_checked_bags],
+      ['Hotel status', perks.hotel_status],
+    ];
+    const list = [
+      ...named.filter(([, value]) => value != null && value !== false).map(([label, value]) => (typeof value === 'string' ? `${label}: ${value}` : label)),
+      ...(perks.other ?? []),
+    ]
+      .map((perk) => perk.slice(0, 300))
+      .slice(0, 30);
+    if (list.length) details.travelPerks = list;
+  }
+
+  const credit = clip(src.credit_required?.notes ?? src.credit_required?.score_band?.replace(/_/g, ' '), 300);
+  if (credit) details.creditRequired = credit;
+  const upstream = clip(src.notes, 1500);
+  if (upstream) details.upstreamNotes = upstream;
+
+  return Object.keys(details).length > 0 ? details : undefined;
+}
+
 /** Maps a raw OpenCard record (validated here) to an imported card plus the benefits it could not track. */
 export function mapOpenCardToImportedCard(
   raw: unknown,
@@ -253,6 +330,7 @@ export function mapOpenCardToImportedCard(
       title: benefit.title,
       category: benefit.category,
       description: benefit.description.slice(0, 1000),
+      ...(clip(benefit.details?.conditions, 1000) ? { conditions: clip(benefit.details?.conditions, 1000) } : {}),
     });
   }
 
@@ -272,6 +350,7 @@ export function mapOpenCardToImportedCard(
       ? { imageUrl: httpsOrNull(src.image?.url) as string }
       : {}),
     ...(summarizeRewards(src.rewards) ? { rewardsSummary: summarizeRewards(src.rewards) } : {}),
+    ...(buildDetails(src) ? { details: buildDetails(src) } : {}),
     benefits,
     notes,
     sourceUrl: httpsOrNull(src.official_url),
