@@ -250,6 +250,15 @@ describe('local UI server', () => {
     expect((await repo.exportLedgerV2()).cards).toHaveLength(1);
   });
 
+  it('reports the running version at /api/version (token required)', async () => {
+    const { PERKS_REMINDER_VERSION } = await import('@perks-reminder/core');
+    const server = await start();
+    const ok = await request(server, 'GET', '/api/version', { headers: auth });
+    expect(ok.status).toBe(200);
+    expect(ok.json()).toEqual({ version: PERKS_REMINDER_VERSION });
+    expect((await request(server, 'GET', '/api/version')).status).toBe(401);
+  });
+
   it('previews an import without writing, including skipped reasons', async () => {
     const server = await start();
     const before = await repo.getRevision();

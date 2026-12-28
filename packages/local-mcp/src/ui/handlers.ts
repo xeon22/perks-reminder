@@ -9,6 +9,7 @@ import {
   importOpenCardCard,
   isPerksCoreError,
   listImportedCards,
+  PERKS_REMINDER_VERSION,
   PerksCoreError,
   previewOpenCardCard,
   PerksErrorCode,
@@ -200,6 +201,11 @@ export async function handleApi(
           now: ctx.now(),
         })
       );
+      return true;
+    }
+
+    if (method === 'GET' && url.pathname === '/api/version') {
+      sendJson(res, 200, { version: PERKS_REMINDER_VERSION });
       return true;
     }
 

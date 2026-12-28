@@ -227,6 +227,8 @@ export const addToWallet = (input: AddToWalletInput) =>
     body: JSON.stringify(input),
   });
 
+export const getVersion = () => request<{ version: string }>("/api/version");
+
 export const listImported = () =>
   request<{ cards: ImportedCardSummary[] }>("/api/imported");
 

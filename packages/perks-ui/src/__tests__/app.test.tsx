@@ -792,3 +792,33 @@ describe("Full card details", () => {
     ).toBeInTheDocument();
   });
 });
+
+describe("Version footer", () => {
+  it("shows the running version, and stays quiet when it cannot be read", async () => {
+    mockFetch({
+      "GET /api/imported": () => ({ body: { cards: [] } }),
+      "GET /api/wallet": () => ({
+        body: { ...wallet, isEmpty: true, cards: [], benefitStatuses: [] },
+      }),
+      "GET /api/version": () => ({ body: { version: "9.8.7" } }),
+    });
+    const { unmount } = render(<App />);
+    expect(
+      await screen.findByText(/Perks Reminder v9\.8\.7/),
+    ).toBeInTheDocument();
+    unmount();
+
+    mockFetch({
+      "GET /api/imported": () => ({ body: { cards: [] } }),
+      "GET /api/wallet": () => ({
+        body: { ...wallet, isEmpty: true, cards: [], benefitStatuses: [] },
+      }),
+    });
+    render(<App />);
+    expect(
+      await screen.findByText(/your wallet is empty/i),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Perks Reminder v/)).not.toBeInTheDocument();
+    expect(screen.getByRole("contentinfo")).toBeInTheDocument();
+  });
+});
