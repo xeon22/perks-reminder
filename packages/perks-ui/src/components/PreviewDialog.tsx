@@ -31,6 +31,7 @@ export function PreviewDialog({
   const [last4, setLast4] = useState("");
   const [opened, setOpened] = useState("");
   const [supplementary, setSupplementary] = useState(false);
+  const [waived, setWaived] = useState(false);
   const [supplementaryFee, setSupplementaryFee] = useState("");
   const headingRef = useRef<HTMLHeadingElement>(null);
 
@@ -66,6 +67,7 @@ export function PreviewDialog({
       input.addToWallet = true;
       if (nickname.trim()) input.nickname = nickname.trim();
       if (last4.trim()) input.lastFourDigits = last4.trim();
+      if (waived) input.annualFeeWaived = true;
       if (supplementary) input.supplementaryCard = true;
       if (supplementary && supplementaryFee !== "")
         input.supplementaryCardFee = Number(supplementaryFee);
@@ -226,6 +228,14 @@ export function PreviewDialog({
                   />
                 </label>
               </div>
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={waived}
+                  onChange={(e) => setWaived(e.target.checked)}
+                />
+                <span>Annual fee is waived</span>
+              </label>
               <label className="check">
                 <input
                   type="checkbox"

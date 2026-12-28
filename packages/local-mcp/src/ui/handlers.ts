@@ -40,6 +40,7 @@ const ImportBodySchema = z
     playerLabel: z.string().max(40).optional(),
     lastFourDigits: z.string().max(5).optional(),
     supplementaryCard: z.boolean().optional(),
+    annualFeeWaived: z.boolean().optional(),
     supplementaryCardFee: z.number().finite().nonnegative().max(100000).optional(),
     allowDiscontinued: z.boolean().optional(),
     expectedRevision: z.number().int().nonnegative().optional(),
@@ -54,6 +55,7 @@ const AddToWalletBodySchema = z
     playerLabel: z.string().max(40).optional(),
     lastFourDigits: z.string().max(5).optional(),
     supplementaryCard: z.boolean().optional(),
+    annualFeeWaived: z.boolean().optional(),
     supplementaryCardFee: z.number().finite().nonnegative().max(100000).optional(),
   })
   .strict();
@@ -62,6 +64,7 @@ const UpdateWalletCardBodySchema = z
   .object({
     cardId: z.string().min(1).max(200),
     supplementaryCard: z.boolean().optional(),
+    annualFeeWaived: z.boolean().optional(),
     supplementaryCardFee: z.number().finite().nonnegative().max(100000).optional(),
   })
   .strict();

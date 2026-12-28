@@ -132,6 +132,7 @@ export function CardDetailDialog({
   benefits,
   onClose,
   onToggleSupplementary,
+  onToggleFeeWaived,
   onSaveSupplementaryFee,
   onTrackBenefit,
 }: {
@@ -140,6 +141,7 @@ export function CardDetailDialog({
   benefits: WalletBenefit[];
   onClose: () => void;
   onToggleSupplementary?: (next: boolean) => void;
+  onToggleFeeWaived?: (next: boolean) => void;
   onSaveSupplementaryFee?: (fee: number) => void;
   onTrackBenefit?: (input: TrackBenefitInput) => Promise<boolean>;
 }) {
@@ -242,6 +244,23 @@ export function CardDetailDialog({
           )}
         </dl>
 
+        {walletCard && onToggleFeeWaived && (
+          <>
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={walletCard.annualFeeWaived === true}
+                onChange={(e) => onToggleFeeWaived(e.target.checked)}
+              />
+              <span>Annual fee is waived</span>
+            </label>
+            {imported?.details?.feeWaiver && (
+              <p className="muted">
+                Issuer terms: {imported.details.feeWaiver}
+              </p>
+            )}
+          </>
+        )}
         {walletCard && onToggleSupplementary && (
           <label className="check">
             <input

@@ -65,6 +65,8 @@ export const CardRecordSchema = z.object({
   lastFourDigits: z.string().nullable(),
   /** True when a supplementary (additional/authorized-user) card is enabled on this account. Absent means no. */
   supplementaryCard: z.boolean().optional(),
+  /** True when the issuer waived this card's own annual fee (counted as $0 in fee totals). Absent means not waived. */
+  annualFeeWaived: z.boolean().optional(),
   /** Annual fee of the supplementary card, in the card's currency. Counted only while supplementaryCard is true. */
   supplementaryCardFee: z.number().finite().nonnegative().nullable().optional(),
   openedDate: IsoDateSchema.nullable(),

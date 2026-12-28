@@ -33,6 +33,7 @@ export interface StructuredAddCardItem {
   nickname?: string | null;
   playerLabel?: string | null;
   supplementaryCard?: boolean;
+  annualFeeWaived?: boolean;
   supplementaryCardFee?: number | null;
 }
 
@@ -235,6 +236,7 @@ export async function addCards(
         nickname: normalizeClearableString(item.nickname) ?? sharedNickname,
         playerLabel: item.playerLabel ?? input.playerLabel ?? null,
         ...(item.supplementaryCard ? { supplementaryCard: true } : {}),
+        ...(item.annualFeeWaived ? { annualFeeWaived: true } : {}),
         ...(item.supplementaryCard && item.supplementaryCardFee != null
           ? { supplementaryCardFee: validateFee(item.supplementaryCardFee) }
           : {}),
@@ -334,6 +336,7 @@ export async function updateCard(
       ? { lastFourDigits: normalizeClearableString(input.lastFourDigits) }
       : {}),
     ...(input.supplementaryCard !== undefined ? { supplementaryCard: input.supplementaryCard } : {}),
+    ...(input.annualFeeWaived !== undefined ? { annualFeeWaived: input.annualFeeWaived } : {}),
     ...(input.supplementaryCardFee !== undefined
       ? { supplementaryCardFee: input.supplementaryCardFee === null ? null : validateFee(input.supplementaryCardFee) }
       : {}),

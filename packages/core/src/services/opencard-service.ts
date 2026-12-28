@@ -73,6 +73,7 @@ export interface ImportOpenCardInput {
   playerLabel?: string;
   lastFourDigits?: string;
   supplementaryCard?: boolean;
+  annualFeeWaived?: boolean;
   supplementaryCardFee?: number;
   allowDiscontinued?: boolean;
   /** Reject with CONFLICT_REVISION when the ledger moved since the caller last read it. */
@@ -282,6 +283,7 @@ export async function importOpenCardCard(
               playerLabel: input.playerLabel,
               lastFourDigits: input.lastFourDigits,
               ...(input.supplementaryCard ? { supplementaryCard: true } : {}),
+              ...(input.annualFeeWaived ? { annualFeeWaived: true } : {}),
               ...(input.supplementaryCardFee !== undefined ? { supplementaryCardFee: input.supplementaryCardFee } : {}),
             },
           ],

@@ -277,6 +277,17 @@ export default function App() {
               setError(describeError(e));
             }
           }}
+          onToggleFeeWaived={async (next) => {
+            if (!detail.walletCard) return;
+            try {
+              await updateWalletCard(detail.walletCard.id, {
+                annualFeeWaived: next,
+              });
+              await refreshWallet();
+            } catch (e) {
+              setError(describeError(e));
+            }
+          }}
           onSaveSupplementaryFee={async (fee) => {
             if (!detail.walletCard) return;
             try {

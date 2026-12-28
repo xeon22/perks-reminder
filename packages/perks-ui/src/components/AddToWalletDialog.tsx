@@ -16,6 +16,7 @@ export function AddToWalletDialog({
   const [last4, setLast4] = useState("");
   const [opened, setOpened] = useState("");
   const [supplementary, setSupplementary] = useState(false);
+  const [waived, setWaived] = useState(false);
   const [supplementaryFee, setSupplementaryFee] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -40,6 +41,7 @@ export function AddToWalletDialog({
         ...(nickname.trim() ? { nickname: nickname.trim() } : {}),
         ...(last4 ? { lastFourDigits: last4 } : {}),
         ...(opened ? { openedDate: `${opened}-01` } : {}),
+        ...(waived ? { annualFeeWaived: true } : {}),
         ...(supplementary ? { supplementaryCard: true } : {}),
         ...(supplementary && supplementaryFee !== ""
           ? { supplementaryCardFee: Number(supplementaryFee) }
@@ -103,6 +105,14 @@ export function AddToWalletDialog({
               />
             </label>
           </div>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={waived}
+              onChange={(e) => setWaived(e.target.checked)}
+            />
+            <span>Annual fee is waived</span>
+          </label>
           <label className="check">
             <input
               type="checkbox"

@@ -76,6 +76,8 @@ export interface WalletSummaryCard {
   annualFeeKnown: boolean;
   /** A supplementary (additional) card is enabled on this account. */
   supplementaryCard: boolean;
+  /** The issuer waived this card's own annual fee; annualFeeAmount stays the list fee, totalAnnualFee excludes it. */
+  annualFeeWaived: boolean;
   /** Annual fee of the supplementary card; 0 when none is enabled. Same currency as the card. */
   supplementaryCardFee: number;
   /** annualFeeAmount (when known) plus supplementaryCardFee: what this card costs per year. */
@@ -558,7 +560,8 @@ export async function getWalletSummary(
     const currency: WalletCurrency = catalogCard?.currency ?? 'USD';
     const annualFeeKnown = catalogCard?.annualFeeKnown !== false || annualFeeAmount > 0;
     const supplementaryCardFee = card.supplementaryCard === true ? (card.supplementaryCardFee ?? 0) : 0;
-    const totalAnnualFee = (annualFeeKnown ? annualFeeAmount : 0) + supplementaryCardFee;
+    const annualFeeWaived = card.annualFeeWaived === true;
+    const totalAnnualFee = (annualFeeKnown && !annualFeeWaived ? annualFeeAmount : 0) + supplementaryCardFee;
     if (card.lifecycleStatus === CardLifecycleStatus.ACTIVE) {
       byCurrency[currency].annualFees += totalAnnualFee;
     }
@@ -591,6 +594,7 @@ export async function getWalletSummary(
       annualFeeAmount,
       annualFeeKnown,
       supplementaryCard: card.supplementaryCard === true,
+      annualFeeWaived,
       supplementaryCardFee,
       totalAnnualFee: Math.round(totalAnnualFee * 100) / 100,
       currency,

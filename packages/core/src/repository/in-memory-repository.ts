@@ -739,6 +739,7 @@ export class InMemoryLedgerRepository implements LedgerRepository {
         playerLabel: normalizePlayerLabel(item.playerLabel),
         lastFourDigits: item.lastFourDigits?.trim() || null,
         ...(item.supplementaryCard ? { supplementaryCard: true } : {}),
+        ...(item.annualFeeWaived ? { annualFeeWaived: true } : {}),
         ...(item.supplementaryCardFee != null ? { supplementaryCardFee: item.supplementaryCardFee } : {}),
         openedDate,
         biltFirstAnniversary: item.biltFirstAnniversary,
@@ -812,6 +813,7 @@ export class InMemoryLedgerRepository implements LedgerRepository {
         ? { lastFourDigits: patch.lastFourDigits?.trim() || null }
         : {}),
       ...(patch.supplementaryCard !== undefined ? { supplementaryCard: patch.supplementaryCard } : {}),
+      ...(patch.annualFeeWaived !== undefined ? { annualFeeWaived: patch.annualFeeWaived } : {}),
       ...(patch.supplementaryCardFee !== undefined ? { supplementaryCardFee: patch.supplementaryCardFee } : {}),
       ...(patch.biltFirstAnniversary !== undefined ? { biltFirstAnniversary: patch.biltFirstAnniversary } : {}),
       ...(patch.biltLegacyElection !== undefined ? { biltLegacyElection: patch.biltLegacyElection } : {}),

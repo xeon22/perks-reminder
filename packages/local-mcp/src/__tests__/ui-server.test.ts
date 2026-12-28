@@ -352,6 +352,24 @@ describe('local UI server', () => {
     expect((await post('/api/wallet/benefits/custom', { cardId: 'nope', description: 'x', kind: 'visits', count: 2, frequency: 'YEARLY' })).status).toBe(404);
   });
 
+  it('waives and restores a card annual fee through add-to-wallet and update', async () => {
+    const server = await start();
+    const add = await request(server, 'POST', '/api/opencard/import', {
+      headers: json,
+      body: JSON.stringify({ openCardId: GOLD.id, addToWallet: true, annualFeeWaived: true }),
+    });
+    expect(add.status).toBe(200);
+    const card = async () => (await request(server, 'GET', '/api/wallet', { headers: auth })).json().cards[0];
+    expect(await card()).toMatchObject({ annualFeeWaived: true, totalAnnualFee: 0 });
+    const cardId = (await card()).id;
+    const post = (body: unknown) => request(server, 'POST', '/api/wallet/cards/update', { headers: json, body: JSON.stringify(body) });
+    expect((await post({ cardId, annualFeeWaived: false })).status).toBe(200);
+    const restored = await card();
+    expect(restored.annualFeeWaived).toBe(false);
+    expect(restored.totalAnnualFee).toBe(restored.annualFeeAmount);
+    expect((await post({ cardId, annualFeeWaived: 'yes' })).status).toBe(400);
+  });
+
   it('reports the running version at /api/version (token required)', async () => {
     const { PERKS_REMINDER_VERSION } = await import('@perks-reminder/core');
     const server = await start();

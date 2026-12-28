@@ -139,9 +139,14 @@ export function WalletView({
                   {card.issuer} · {card.currency}
                   {card.lastFourDigits ? ` · •••• ${card.lastFourDigits}` : ""}
                 </p>
-                {card.supplementaryCard && (
+                {(card.supplementaryCard || card.annualFeeWaived) && (
                   <ul className="chips" aria-label="Card options">
-                    <li className="chip chip--info">Supplementary card</li>
+                    {card.annualFeeWaived && (
+                      <li className="chip chip--ok">Fee waived</li>
+                    )}
+                    {card.supplementaryCard && (
+                      <li className="chip chip--info">Supplementary card</li>
+                    )}
                   </ul>
                 )}
                 <p className="card__fee">{describeWalletFee(card).total}</p>

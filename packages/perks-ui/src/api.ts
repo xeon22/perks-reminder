@@ -83,6 +83,7 @@ export interface WalletCard {
   nickname: string | null;
   lastFourDigits: string | null;
   supplementaryCard?: boolean;
+  annualFeeWaived?: boolean;
   supplementaryCardFee?: number;
   totalAnnualFee?: number;
   openedDate: string | null;
@@ -138,6 +139,7 @@ export interface ImportInput {
   playerLabel?: string;
   lastFourDigits?: string;
   supplementaryCard?: boolean;
+  annualFeeWaived?: boolean;
   supplementaryCardFee?: number;
   allowDiscontinued?: boolean;
   expectedRevision?: number;
@@ -222,6 +224,7 @@ export interface AddToWalletInput {
   lastFourDigits?: string;
   openedDate?: string;
   supplementaryCard?: boolean;
+  annualFeeWaived?: boolean;
   supplementaryCardFee?: number;
 }
 
@@ -239,7 +242,11 @@ export const addToWallet = (input: AddToWalletInput) =>
 /** Changes the supplementary-card flag and/or its annual fee for a wallet card. */
 export const updateWalletCard = (
   cardId: string,
-  patch: { supplementaryCard?: boolean; supplementaryCardFee?: number },
+  patch: {
+    supplementaryCard?: boolean;
+    supplementaryCardFee?: number;
+    annualFeeWaived?: boolean;
+  },
 ) =>
   request<{ auditId: string; revision: number }>("/api/wallet/cards/update", {
     method: "POST",
@@ -297,17 +304,36 @@ export const recordBenefitUsage = (
     }),
   });
 
-/** What a wallet card costs per year, with the supplementary part broken out. */
+/** What a wallet card costs per year, with a waiver and the supplementary part broken out. */
 export function describeWalletFee(card: WalletCard): {
   total: string;
   breakdown: string | null;
 } {
+  const extra = card.supplementaryCard ? (card.supplementaryCardFee ?? 0) : 0;
+  const supplementary = formatFee(extra, card.currency);
+  if (card.annualFeeWaived) {
+    const total = formatFee(card.totalAnnualFee ?? extra, card.currency);
+    if (!card.annualFeeKnown)
+      return {
+        total,
+        breakdown:
+          extra > 0
+            ? `Annual fee waived + ${supplementary} supplementary`
+            : "Annual fee waived",
+      };
+    const list = formatFee(card.annualFeeAmount, card.currency);
+    return {
+      total,
+      breakdown:
+        extra > 0
+          ? `${list} waived + ${supplementary} supplementary`
+          : `${list} annual fee waived`,
+    };
+  }
   const base = card.annualFeeKnown
     ? formatFee(card.annualFeeAmount, card.currency)
     : "Fee varies";
-  const extra = card.supplementaryCard ? (card.supplementaryCardFee ?? 0) : 0;
   if (extra <= 0) return { total: base, breakdown: null };
-  const supplementary = formatFee(extra, card.currency);
   if (!card.annualFeeKnown)
     return {
       total: supplementary,

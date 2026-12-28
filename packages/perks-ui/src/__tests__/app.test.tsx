@@ -4,7 +4,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "../App";
-import { formatFee, safeHttpsUrl } from "../api";
+import { describeWalletFee, formatFee, safeHttpsUrl } from "../api";
 
 type Handler = (
   url: URL,
@@ -1339,5 +1339,96 @@ describe("Tracking counted perks and credits", () => {
         description: "Dining credit",
       }),
     );
+  });
+});
+
+describe("Annual fee waiver", () => {
+  it("describes a waived fee as $0 while keeping the list fee visible, including with a supplementary card", () => {
+    const card = (extra: object) =>
+      ({
+        ...wallet.cards[0],
+        annualFeeAmount: 150,
+        annualFeeKnown: true,
+        currency: "CAD",
+        annualFeeWaived: true,
+        ...extra,
+      }) as Parameters<typeof describeWalletFee>[0];
+    expect(describeWalletFee(card({ totalAnnualFee: 0 }))).toEqual({
+      total: "CA$0",
+      breakdown: "CA$150 annual fee waived",
+    });
+    expect(
+      describeWalletFee(
+        card({ supplementaryCard: true, supplementaryCardFee: 50, totalAnnualFee: 50 }),
+      ),
+    ).toEqual({ total: "CA$50", breakdown: "CA$150 waived + CA$50 supplementary" });
+    expect(
+      describeWalletFee(card({ annualFeeKnown: false, totalAnnualFee: 0 })),
+    ).toEqual({ total: "CA$0", breakdown: "Annual fee waived" });
+  });
+
+  it("is set when adding to the wallet and sent in the request", async () => {
+    const calls = mockFetch({
+      "GET /api/imported": () => ({ body: { cards: [fullImported] } }),
+      "GET /api/wallet": () => ({
+        body: { ...wallet, isEmpty: true, cards: [], benefitStatuses: [] },
+      }),
+      "POST /api/wallet/cards": () => ({
+        body: { cards: [{ id: "w9", nickname: null }], auditId: "a1", revision: 4 },
+      }),
+    });
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(screen.getByRole("tab", { name: /add a card/i }));
+    await user.click(
+      await screen.findByRole("button", { name: /add example gold card to my wallet/i }),
+    );
+    const dialog = await screen.findByRole("dialog", { name: /add example gold card/i });
+    await user.click(within(dialog).getByLabelText(/annual fee is waived/i));
+    await user.click(within(dialog).getByRole("button", { name: /^add to wallet$/i }));
+    await waitFor(() => expect(calls.some((c) => c.method === "POST")).toBe(true));
+    expect(calls.find((c) => c.method === "POST")?.body).toMatchObject({
+      annualFeeWaived: true,
+    });
+  });
+
+  it("shows a badge and the issuer's waiver terms, and toggles from the card details", async () => {
+    let waived = false;
+    const imported = {
+      ...fullImported,
+      details: { feeWaiver: "Waived with a $4,000 monthly direct deposit." },
+    };
+    const calls = mockFetch({
+      "GET /api/imported": () => ({ body: { cards: [imported] } }),
+      "GET /api/wallet": () => ({
+        body: {
+          ...wallet,
+          cards: wallet.cards.map((c) =>
+            c.id === "w2"
+              ? { ...c, annualFeeAmount: 150, annualFeeKnown: true, annualFeeWaived: waived, totalAnnualFee: waived ? 0 : 150 }
+              : c,
+          ),
+        },
+      }),
+      "POST /api/wallet/cards/update": (_url, init) => {
+        waived = JSON.parse(String(init?.body)).annualFeeWaived;
+        return { body: { card: { id: "w2" }, auditId: "a3", revision: 6 } };
+      },
+    });
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await screen.findByRole("button", { name: /details for example gold card/i }));
+    const dialog = await screen.findByRole("dialog", { name: /example gold card/i });
+    expect(within(dialog).getAllByText(/\$4,000 monthly direct deposit/).length).toBeGreaterThan(0);
+    await user.click(within(dialog).getByLabelText(/annual fee is waived/i));
+    await waitFor(() =>
+      expect(calls.find((c) => c.path === "/api/wallet/cards/update")?.body).toEqual({
+        cardId: "w2",
+        annualFeeWaived: true,
+      }),
+    );
+    await user.keyboard("{Escape}");
+    expect(await screen.findByText("Fee waived")).toBeInTheDocument();
+    expect(screen.getByText(/CA\$150 annual fee waived/)).toBeInTheDocument();
   });
 });
