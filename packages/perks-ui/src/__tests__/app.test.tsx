@@ -511,7 +511,7 @@ describe("My wallet and card details", () => {
     render(<App />);
     expect(await screen.findByText("Sapphire (Mark)")).toBeInTheDocument();
     expect(screen.getByText(/•••• 1234/)).toBeInTheDocument();
-    const totals = screen.getByRole('region', { name: /totals by currency/i });
+    const totals = screen.getByRole("region", { name: /totals by currency/i });
     expect(within(totals).getByText(/\$180/)).toBeInTheDocument();
     expect(within(totals).getByText(/CA\$100/)).toBeInTheDocument();
     expect(screen.getByText("$50 hotel credit")).toBeInTheDocument();
@@ -1028,103 +1028,316 @@ describe("Supplementary card fee", () => {
   });
 });
 
-describe('Claiming benefits from the wallet', () => {
+describe("Claiming benefits from the wallet", () => {
   const setup = () => {
     let used = 20;
     const calls = mockFetch({
-      'GET /api/imported': () => ({ body: { cards: [] } }),
-      'GET /api/wallet': () => ({
+      "GET /api/imported": () => ({ body: { cards: [] } }),
+      "GET /api/wallet": () => ({
         body: {
           ...wallet,
           benefitStatuses: wallet.benefitStatuses.map((b) =>
-            b.id === 's1' ? { ...b, usedAmount: used, remainingAmount: 50 - used, isCompleted: used >= 50 } : b
+            b.id === "s1"
+              ? {
+                  ...b,
+                  usedAmount: used,
+                  remainingAmount: 50 - used,
+                  isCompleted: used >= 50,
+                }
+              : b,
           ),
         },
       }),
-      'POST /api/wallet/benefits/usage': (_url, init) => {
+      "POST /api/wallet/benefits/usage": (_url, init) => {
         const body = JSON.parse(String(init?.body));
-        if (body.action === 'add') used += body.amount;
-        if (body.action === 'complete') used = 50;
-        if (body.action === 'reset') used = 0;
-        return { body: { auditId: 'audit-77', revision: 9 } };
+        if (body.action === "add") used += body.amount;
+        if (body.action === "complete") used = 50;
+        if (body.action === "reset") used = 0;
+        return { body: { auditId: "audit-77", revision: 9 } };
       },
     });
     return calls;
   };
 
-  it('adds an amount, marks a benefit fully used, and resets it, refreshing the wallet each time', async () => {
+  it("adds an amount, marks a benefit fully used, and resets it, refreshing the wallet each time", async () => {
     const calls = setup();
     const user = userEvent.setup();
     render(<App />);
-    const row = (await screen.findByText('$50 hotel credit')).closest('li') as HTMLElement;
+    const row = (await screen.findByText("$50 hotel credit")).closest(
+      "li",
+    ) as HTMLElement;
     expect(within(row).getByText(/\$30 left/)).toBeInTheDocument();
 
-    await user.click(within(row).getByRole('button', { name: /claim .*hotel credit/i }));
+    await user.click(
+      within(row).getByRole("button", { name: /claim .*hotel credit/i }),
+    );
     const amount = within(row).getByLabelText(/amount used/i);
     await user.clear(amount);
-    await user.type(amount, '10');
-    await user.click(within(row).getByRole('button', { name: /^add amount$/i }));
-    await waitFor(() => expect(calls.find((c) => c.path === '/api/wallet/benefits/usage')?.body).toMatchObject({ benefitStatusId: 's1', action: 'add', amount: 10 }));
+    await user.type(amount, "10");
+    await user.click(
+      within(row).getByRole("button", { name: /^add amount$/i }),
+    );
+    await waitFor(() =>
+      expect(
+        calls.find((c) => c.path === "/api/wallet/benefits/usage")?.body,
+      ).toMatchObject({ benefitStatusId: "s1", action: "add", amount: 10 }),
+    );
     expect(await screen.findByText(/\$20 left/)).toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent(/audit-77/);
+    expect(screen.getByRole("status")).toHaveTextContent(/audit-77/);
 
-    const again = (await screen.findByText('$50 hotel credit')).closest('li') as HTMLElement;
-    await user.click(within(again).getByRole('button', { name: /claim .*hotel credit/i }));
-    await user.click(within(again).getByRole('button', { name: /mark fully used/i }));
+    const again = (await screen.findByText("$50 hotel credit")).closest(
+      "li",
+    ) as HTMLElement;
+    await user.click(
+      within(again).getByRole("button", { name: /claim .*hotel credit/i }),
+    );
+    await user.click(
+      within(again).getByRole("button", { name: /mark fully used/i }),
+    );
     expect(await screen.findByText(/^used$/)).toBeInTheDocument();
 
-    const done = (await screen.findByText('$50 hotel credit')).closest('li') as HTMLElement;
-    await user.click(within(done).getByRole('button', { name: /claim .*hotel credit/i }));
-    await user.click(within(done).getByRole('button', { name: /^reset$/i }));
+    const done = (await screen.findByText("$50 hotel credit")).closest(
+      "li",
+    ) as HTMLElement;
+    await user.click(
+      within(done).getByRole("button", { name: /claim .*hotel credit/i }),
+    );
+    await user.click(within(done).getByRole("button", { name: /^reset$/i }));
     expect(await screen.findByText(/\$50 left/)).toBeInTheDocument();
-    expect(calls.filter((c) => c.path === '/api/wallet/benefits/usage').map((c) => (c.body as any).action)).toEqual(['add', 'complete', 'reset']);
+    expect(
+      calls
+        .filter((c) => c.path === "/api/wallet/benefits/usage")
+        .map((c) => (c.body as any).action),
+    ).toEqual(["add", "complete", "reset"]);
   });
 
-  it('shows an error and keeps the controls when recording fails', async () => {
+  it("shows an error and keeps the controls when recording fails", async () => {
     mockFetch({
-      'GET /api/imported': () => ({ body: { cards: [] } }),
-      'GET /api/wallet': () => ({ body: wallet }),
-      'POST /api/wallet/benefits/usage': () => ({ status: 404, body: { error: { code: 'NOT_FOUND', message: 'Benefit status not found.' } } }),
+      "GET /api/imported": () => ({ body: { cards: [] } }),
+      "GET /api/wallet": () => ({ body: wallet }),
+      "POST /api/wallet/benefits/usage": () => ({
+        status: 404,
+        body: {
+          error: { code: "NOT_FOUND", message: "Benefit status not found." },
+        },
+      }),
     });
     const user = userEvent.setup();
     render(<App />);
-    const row = (await screen.findByText('$50 hotel credit')).closest('li') as HTMLElement;
-    await user.click(within(row).getByRole('button', { name: /claim .*hotel credit/i }));
-    await user.click(within(row).getByRole('button', { name: /mark fully used/i }));
-    expect(await screen.findByRole('alert')).toHaveTextContent(/not found/i);
+    const row = (await screen.findByText("$50 hotel credit")).closest(
+      "li",
+    ) as HTMLElement;
+    await user.click(
+      within(row).getByRole("button", { name: /claim .*hotel credit/i }),
+    );
+    await user.click(
+      within(row).getByRole("button", { name: /mark fully used/i }),
+    );
+    expect(await screen.findByRole("alert")).toHaveTextContent(/not found/i);
   });
 });
 
-describe('Wallet totals panel', () => {
-  it('shows remaining as the headline, claimed progress, and signed net per currency', async () => {
+describe("Wallet totals panel", () => {
+  it("shows remaining as the headline, claimed progress, and signed net per currency", async () => {
     mockFetch({
-      'GET /api/imported': () => ({ body: { cards: [] } }),
-      'GET /api/wallet': () => ({ body: wallet }),
+      "GET /api/imported": () => ({ body: { cards: [] } }),
+      "GET /api/wallet": () => ({ body: wallet }),
     });
     render(<App />);
-    const usd = (await screen.findByRole('region', { name: /usd totals/i })) as HTMLElement;
+    const usd = (await screen.findByRole("region", {
+      name: /usd totals/i,
+    })) as HTMLElement;
     expect(within(usd).getByText(/remaining/i)).toBeInTheDocument();
-    expect(within(usd).getByText('$180')).toBeInTheDocument();
-    const bar = within(usd).getByRole('progressbar', { name: /claimed/i });
-    expect(bar).toHaveAttribute('aria-valuenow', '10'); // 20 claimed of 200 available
-    expect(within(usd).getByText('Net')).toBeInTheDocument();
-    expect(within(usd).getByText('−$75')).toHaveClass('stat__value--negative');
+    expect(within(usd).getByText("$180")).toBeInTheDocument();
+    const bar = within(usd).getByRole("progressbar", { name: /claimed/i });
+    expect(bar).toHaveAttribute("aria-valuenow", "10"); // 20 claimed of 200 available
+    expect(within(usd).getByText("Net")).toBeInTheDocument();
+    expect(within(usd).getByText("−$75")).toHaveClass("stat__value--negative");
 
-    const cad = screen.getByRole('region', { name: /cad totals/i });
-    expect(within(cad).getByText('CA$100')).toBeInTheDocument();
-    expect(within(cad).getByRole('progressbar', { name: /claimed/i })).toHaveAttribute('aria-valuenow', '0');
+    const cad = screen.getByRole("region", { name: /cad totals/i });
+    expect(within(cad).getByText("CA$100")).toBeInTheDocument();
+    expect(
+      within(cad).getByRole("progressbar", { name: /claimed/i }),
+    ).toHaveAttribute("aria-valuenow", "0");
   });
 
-  it('marks a positive net and handles a currency with nothing to claim', async () => {
+  it("marks a positive net and handles a currency with nothing to claim", async () => {
     mockFetch({
-      'GET /api/imported': () => ({ body: { cards: [] } }),
-      'GET /api/wallet': () => ({
-        body: { ...wallet, totalsByCurrency: { USD: { claimed: 300, remaining: 0, annualFees: 95, netRoi: 205 }, CAD: wallet.totalsByCurrency.CAD } },
+      "GET /api/imported": () => ({ body: { cards: [] } }),
+      "GET /api/wallet": () => ({
+        body: {
+          ...wallet,
+          totalsByCurrency: {
+            USD: { claimed: 300, remaining: 0, annualFees: 95, netRoi: 205 },
+            CAD: wallet.totalsByCurrency.CAD,
+          },
+        },
       }),
     });
     render(<App />);
-    const usd = await screen.findByRole('region', { name: /usd totals/i });
-    expect(within(usd).getByText('+$205')).toHaveClass('stat__value--positive');
-    expect(within(usd).getByRole('progressbar', { name: /claimed/i })).toHaveAttribute('aria-valuenow', '100');
+    const usd = await screen.findByRole("region", { name: /usd totals/i });
+    expect(within(usd).getByText("+$205")).toHaveClass("stat__value--positive");
+    expect(
+      within(usd).getByRole("progressbar", { name: /claimed/i }),
+    ).toHaveAttribute("aria-valuenow", "100");
+  });
+});
+
+describe("Tracking counted perks and credits", () => {
+  const withLounge = {
+    ...fullImported,
+    notes: [
+      ...((fullImported as { notes?: object[] }).notes ?? []),
+      {
+        id: "lounge-access",
+        title: "Visa Airport Companion: six lounge visits",
+        category: "lounge",
+        description: "Six complimentary visits per year.",
+      },
+    ],
+  };
+
+  it("tracks a note as a number of uses per year, then claims individual visits", async () => {
+    let tracked = false;
+    let used = 0;
+    const slots = (n: number) =>
+      Array.from({ length: n }, (_, i) => ({
+        id: `l${i}`,
+        creditCardId: "w2",
+        description: "Lounge visits",
+        category: "lounge",
+        frequency: "YEARLY",
+        maxAmount: 0,
+        usedAmount: 0,
+        remainingAmount: 0,
+        isCompleted: i < used,
+        occurrenceIndex: i,
+        cycleEndDate: "2027-03-01",
+        daysUntilCycleEnd: 60,
+      }));
+    const calls = mockFetch({
+      "GET /api/imported": () => ({ body: { cards: [withLounge] } }),
+      "GET /api/wallet": () => ({
+        body: {
+          ...wallet,
+          benefitStatuses: [
+            ...wallet.benefitStatuses,
+            ...(tracked ? slots(6) : []),
+          ],
+        },
+      }),
+      "POST /api/wallet/benefits/custom": () => {
+        tracked = true;
+        return { body: { auditId: "audit-90", revision: 11 } };
+      },
+      "POST /api/wallet/benefits/usage": () => {
+        used += 1;
+        return { body: { auditId: "audit-91", revision: 12 } };
+      },
+    });
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(
+      await screen.findByRole("button", {
+        name: /details for example gold card/i,
+      }),
+    );
+    const dialog = await screen.findByRole("dialog", {
+      name: /example gold card/i,
+    });
+    await user.click(
+      within(dialog).getByRole("button", {
+        name: /track .*six lounge visits/i,
+      }),
+    );
+
+    const form = within(dialog).getByRole("form", { name: /track a benefit/i });
+    expect(within(form).getByLabelText(/name/i)).toHaveValue(
+      "Visa Airport Companion: six lounge visits",
+    );
+    await user.selectOptions(within(form).getByLabelText(/^type$/i), "visits");
+    const count = within(form).getByLabelText(/visits per cycle/i);
+    await user.clear(count);
+    await user.type(count, "6");
+    await user.selectOptions(within(form).getByLabelText(/resets/i), "YEARLY");
+    await user.click(
+      within(form).getByRole("button", { name: /start tracking/i }),
+    );
+    await waitFor(() =>
+      expect(
+        calls.find((c) => c.path === "/api/wallet/benefits/custom")?.body,
+      ).toMatchObject({
+        cardId: "w2",
+        kind: "visits",
+        count: 6,
+        frequency: "YEARLY",
+        category: "lounge",
+        description: "Visa Airport Companion: six lounge visits",
+      }),
+    );
+    await user.keyboard("{Escape}");
+
+    const rows = await screen.findAllByText(/Visa Airport|Lounge visits/);
+    expect(rows.length).toBeGreaterThan(0);
+    const visit3 = screen.getByRole("button", {
+      name: /claim lounge visits \(3 of 6\)/i,
+    });
+    expect(screen.getAllByText(/available/i).length).toBe(6);
+    expect(screen.queryByText(/\$0 left/)).not.toBeInTheDocument();
+    await user.click(visit3);
+    expect(screen.queryByLabelText(/amount used/i)).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /^mark used$/i }));
+    await waitFor(() =>
+      expect(
+        calls.some(
+          (c) =>
+            c.path === "/api/wallet/benefits/usage" &&
+            (c.body as any).action === "complete",
+        ),
+      ).toBe(true),
+    );
+    expect(await screen.findAllByText(/^used$/)).toHaveLength(1);
+  });
+
+  it("tracks a dollar credit from the same form", async () => {
+    const calls = mockFetch({
+      "GET /api/imported": () => ({ body: { cards: [withLounge] } }),
+      "GET /api/wallet": () => ({ body: wallet }),
+      "POST /api/wallet/benefits/custom": () => ({
+        body: { auditId: "audit-92", revision: 13 },
+      }),
+    });
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(
+      await screen.findByRole("button", {
+        name: /details for example gold card/i,
+      }),
+    );
+    const dialog = await screen.findByRole("dialog", {
+      name: /example gold card/i,
+    });
+    await user.click(
+      within(dialog).getByRole("button", { name: /add a benefit to track/i }),
+    );
+    const form = within(dialog).getByRole("form", { name: /track a benefit/i });
+    await user.type(within(form).getByLabelText(/name/i), "Dining credit");
+    await user.selectOptions(within(form).getByLabelText(/^type$/i), "credit");
+    await user.type(within(form).getByLabelText(/amount per cycle/i), "25");
+    await user.selectOptions(within(form).getByLabelText(/resets/i), "MONTHLY");
+    await user.click(
+      within(form).getByRole("button", { name: /start tracking/i }),
+    );
+    await waitFor(() =>
+      expect(
+        calls.find((c) => c.path === "/api/wallet/benefits/custom")?.body,
+      ).toMatchObject({
+        cardId: "w2",
+        kind: "credit",
+        amount: 25,
+        frequency: "MONTHLY",
+        description: "Dining credit",
+      }),
+    );
   });
 });

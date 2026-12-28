@@ -309,6 +309,49 @@ describe('local UI server', () => {
     expect((await post({ benefitStatusId: 'nope', action: 'complete' })).status).toBe(404);
   });
 
+  it('tracks a count-based perk (6 lounge visits) and a dollar credit as claimable benefits', async () => {
+    const server = await start();
+    expect((await request(server, 'POST', '/api/opencard/import', {
+      headers: json,
+      body: JSON.stringify({ openCardId: GOLD.id, addToWallet: true, openedDate: '2026-03-01' }),
+    })).status).toBe(200);
+    const wallet = async () => (await request(server, 'GET', '/api/wallet?status=all', { headers: auth })).json();
+    const cardId = (await wallet()).cards[0].id;
+    const post = (path: string, body: unknown) => request(server, 'POST', path, { headers: json, body: JSON.stringify(body) });
+
+    const visits = await post('/api/wallet/benefits/custom', { cardId, description: 'Lounge visits', kind: 'visits', count: 6, frequency: 'YEARLY', category: 'lounge' });
+    expect(visits.status).toBe(200);
+    expect(visits.json().auditId).toEqual(expect.any(String));
+    const lounge = (await wallet()).benefitStatuses.filter((b: any) => b.description === 'Lounge visits');
+    expect(lounge).toHaveLength(6);
+    expect(lounge.every((b: any) => b.maxAmount === 0 && !b.isCompleted && b.creditCardId === cardId)).toBe(true);
+    expect(new Set(lounge.map((b: any) => b.occurrenceIndex)).size).toBe(6);
+
+    const used = await post('/api/wallet/benefits/usage', { benefitStatusId: lounge[0].id, action: 'complete' });
+    expect(used.status).toBe(200);
+    const after = (await wallet()).benefitStatuses.filter((b: any) => b.description === 'Lounge visits');
+    expect(after.filter((b: any) => b.isCompleted)).toHaveLength(1);
+
+    const credit = await post('/api/wallet/benefits/custom', { cardId, description: 'Dining credit', kind: 'credit', amount: 25, frequency: 'MONTHLY' });
+    expect(credit.status).toBe(200);
+    expect((await wallet()).benefitStatuses.find((b: any) => b.description === 'Dining credit')).toMatchObject({ maxAmount: 25 });
+
+    for (const bad of [
+      { cardId, description: 'x', kind: 'visits', frequency: 'YEARLY' },
+      { cardId, description: 'x', kind: 'visits', count: 13, frequency: 'YEARLY' },
+      { cardId, description: 'x', kind: 'visits', count: 0, frequency: 'YEARLY' },
+      { cardId, description: 'x', kind: 'credit', frequency: 'YEARLY' },
+      { cardId, description: 'x', kind: 'credit', amount: -1, frequency: 'YEARLY' },
+      { cardId, description: 'x', kind: 'credit', amount: 5, count: 2, frequency: 'YEARLY' },
+      { cardId, description: '', kind: 'visits', count: 2, frequency: 'YEARLY' },
+      { cardId, description: 'x', kind: 'visits', count: 2, frequency: 'ONE_TIME' },
+      { cardId, description: 'x', kind: 'visits', count: 2, frequency: 'YEARLY', extra: 1 },
+    ]) {
+      expect((await post('/api/wallet/benefits/custom', bad)).status).toBe(400);
+    }
+    expect((await post('/api/wallet/benefits/custom', { cardId: 'nope', description: 'x', kind: 'visits', count: 2, frequency: 'YEARLY' })).status).toBe(404);
+  });
+
   it('reports the running version at /api/version (token required)', async () => {
     const { PERKS_REMINDER_VERSION } = await import('@perks-reminder/core');
     const server = await start();

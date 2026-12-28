@@ -3,6 +3,7 @@
 import { useState } from "react";
 import {
   formatFee,
+  isCountedBenefit,
   type UsageAction,
   type WalletBenefit,
   type Currency,
@@ -13,10 +14,13 @@ const money = (amount: number, currency: Currency) =>
 
 export function BenefitRow({
   benefit,
+  label,
   currency,
   onRecord,
 }: {
   benefit: WalletBenefit;
+  /** Display name when it differs from the description, e.g. "Lounge visits (2 of 6)". */
+  label?: string;
   currency: Currency;
   onRecord: (
     benefit: WalletBenefit,
@@ -37,24 +41,28 @@ export function BenefitRow({
     }
   };
 
+  const counted = isCountedBenefit(benefit);
+  const name = label ?? benefit.description;
   const status = benefit.isNotUsable
     ? "not usable"
     : benefit.isCompleted
       ? "used"
-      : `${money(benefit.remainingAmount, currency)} left`;
+      : counted
+        ? "available"
+        : `${money(benefit.remainingAmount, currency)} left`;
   const parsed = Number(amount);
   const validAmount = amount !== "" && Number.isFinite(parsed) && parsed > 0;
 
   return (
     <li>
       <div className="benefit">
-        <span>{benefit.description}</span>
+        <span>{name}</span>
         <span className="muted">{status}</span>
         <button
           type="button"
           className="btn btn--ghost"
           aria-expanded={open}
-          aria-label={`Claim ${benefit.description}`}
+          aria-label={`Claim ${name}`}
           onClick={() => {
             if (!open) setAmount(String(benefit.remainingAmount));
             setOpen((v) => !v);
@@ -65,32 +73,36 @@ export function BenefitRow({
       </div>
       {open && (
         <div className="benefit__panel">
-          <label className="field">
-            <span>Amount used ({currency})</span>
-            <input
-              type="number"
-              min="0"
-              step="0.01"
-              value={amount}
-              onChange={(e) => setAmount(e.target.value)}
-            />
-          </label>
+          {!counted && (
+            <label className="field">
+              <span>Amount used ({currency})</span>
+              <input
+                type="number"
+                min="0"
+                step="0.01"
+                value={amount}
+                onChange={(e) => setAmount(e.target.value)}
+              />
+            </label>
+          )}
           <div className="row">
+            {!counted && (
+              <button
+                type="button"
+                className="btn btn--primary"
+                disabled={busy || !validAmount}
+                onClick={() => run("add", parsed)}
+              >
+                Add amount
+              </button>
+            )}
             <button
               type="button"
-              className="btn btn--primary"
-              disabled={busy || !validAmount}
-              onClick={() => run("add", parsed)}
-            >
-              Add amount
-            </button>
-            <button
-              type="button"
-              className="btn"
+              className={counted ? "btn btn--primary" : "btn"}
               disabled={busy}
               onClick={() => run("complete")}
             >
-              Mark fully used
+              {counted ? "Mark used" : "Mark fully used"}
             </button>
             <button
               type="button"

@@ -7,6 +7,8 @@ import {
   listImported,
   searchCards,
   recordBenefitUsage,
+  trackBenefit,
+  type TrackBenefitInput,
   updateWalletCard,
   type UsageAction,
   type WalletBenefit,
@@ -114,6 +116,20 @@ export default function App() {
       const result = await recordBenefitUsage(benefit.id, action, amount);
       setNotice(
         `Recorded: ${benefit.description}. Undo with "perks-reminder undo ${result.auditId}".`,
+      );
+      await refreshWallet();
+      return true;
+    } catch (e) {
+      setError(describeError(e));
+      return false;
+    }
+  };
+  const onTrackBenefit = async (input: TrackBenefitInput): Promise<boolean> => {
+    setError(null);
+    try {
+      const result = await trackBenefit(input);
+      setNotice(
+        `Now tracking: ${input.description}. Undo with "perks-reminder undo ${result.auditId}".`,
       );
       await refreshWallet();
       return true;
@@ -279,6 +295,7 @@ export default function App() {
                 )
               : []
           }
+          onTrackBenefit={onTrackBenefit}
           onClose={closeDetail}
         />
       )}

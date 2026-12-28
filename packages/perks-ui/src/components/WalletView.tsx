@@ -4,6 +4,7 @@ import { BenefitRow } from "./BenefitRow";
 import {
   describeWalletFee,
   formatFee,
+  isCountedBenefit,
   type Currency,
   type Wallet,
   type UsageAction,
@@ -13,6 +14,19 @@ import {
 
 const money = (amount: number, currency: Currency) =>
   formatFee(Math.round(amount * 100) / 100, currency);
+
+/** Slots of one counted perk share a description, so number them: "Lounge visits (2 of 6)". */
+function benefitLabel(
+  b: WalletBenefit,
+  siblings: WalletBenefit[],
+): string | undefined {
+  if (!isCountedBenefit(b)) return undefined;
+  const same = siblings
+    .filter((s) => s.description === b.description && isCountedBenefit(s))
+    .sort((x, y) => (x.occurrenceIndex ?? 0) - (y.occurrenceIndex ?? 0));
+  if (same.length < 2) return undefined;
+  return `${b.description} (${same.findIndex((s) => s.id === b.id) + 1} of ${same.length})`;
+}
 
 export function WalletView({
   wallet,
@@ -139,6 +153,7 @@ export function WalletView({
                     <BenefitRow
                       key={b.id}
                       benefit={b}
+                      label={benefitLabel(b, benefits)}
                       currency={card.currency}
                       onRecord={onRecord}
                     />

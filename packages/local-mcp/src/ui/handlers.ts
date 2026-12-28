@@ -7,6 +7,7 @@ import {
   addCards,
   updateCard,
   getWalletSummary,
+  manageCustomBenefit,
   setBenefitUsage,
   importOpenCardCard,
   isPerksCoreError,
@@ -64,6 +65,22 @@ const UpdateWalletCardBodySchema = z
     supplementaryCardFee: z.number().finite().nonnegative().max(100000).optional(),
   })
   .strict();
+
+const CustomBenefitBodySchema = z
+  .object({
+    cardId: z.string().min(1).max(200),
+    description: z.string().trim().min(1).max(200),
+    kind: z.enum(['visits', 'credit']),
+    count: z.number().int().min(1).max(12).optional(),
+    amount: z.number().finite().positive().max(1_000_000).optional(),
+    frequency: z.enum(['WEEKLY', 'MONTHLY', 'QUARTERLY', 'YEARLY']),
+    category: z.string().trim().min(1).max(40).optional(),
+  })
+  .strict()
+  .refine((b) => (b.kind === 'visits' ? b.count !== undefined && b.amount === undefined : b.amount !== undefined && b.count === undefined), {
+    message: 'Use count for visits, or amount for a dollar credit, but not both.',
+    path: ['kind'],
+  });
 
 const WalletStatusSchema = z.enum(['open', 'completed', 'ignored', 'all']);
 
@@ -229,6 +246,26 @@ export async function handleApi(
           now: ctx.now(),
         })
       );
+      return true;
+    }
+
+    if (method === 'POST' && url.pathname === '/api/wallet/benefits/custom') {
+      const body = CustomBenefitBodySchema.parse(await readJsonBody(req));
+      const now = ctx.now();
+      const result = await manageCustomBenefit(ctx.repo, ctx.getCatalog(), {
+        action: 'create',
+        creditCardId: body.cardId,
+        description: body.description,
+        category: body.category ?? (body.kind === 'visits' ? 'perk' : 'credit'),
+        // Counted perks carry no dollar value, so they never change claimed or remaining totals.
+        maxAmount: body.kind === 'credit' ? body.amount! : null,
+        occurrencesInCycle: body.kind === 'visits' ? body.count! : 1,
+        frequency: body.frequency,
+        startDate: now.toISOString().slice(0, 10),
+        audit: { actor: 'human', toolName: 'manage_custom_benefit', clientName: 'perks-ui' },
+        now,
+      });
+      sendJson(res, 200, { auditId: result.auditId, revision: result.revision });
       return true;
     }
 

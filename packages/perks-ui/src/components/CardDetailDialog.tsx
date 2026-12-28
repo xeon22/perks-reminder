@@ -4,13 +4,16 @@ import { Fragment, useEffect, useRef, useState } from "react";
 import {
   describeWalletFee,
   formatFee,
+  isCountedBenefit,
   safeHttpsUrl,
   type ImportedCardSummary,
   type WalletBenefit,
   type WalletCard,
+  type TrackBenefitInput,
 } from "../api";
 import { CardImageWell } from "./CardImageWell";
 import { ExternalLink } from "./ExternalLink";
+import { TrackBenefitForm, type TrackSeed } from "./TrackBenefitForm";
 
 const NOTE_LABELS: Record<string, string> = {
   insurance: "Insurance",
@@ -19,6 +22,25 @@ const NOTE_LABELS: Record<string, string> = {
   lounge: "Lounge access",
   travel: "Travel benefits",
 };
+
+function countedGroups(benefits: WalletBenefit[]) {
+  const groups = new Map<
+    string,
+    { description: string; total: number; used: number; resets: string }
+  >();
+  for (const b of benefits.filter(isCountedBenefit)) {
+    const g = groups.get(b.description) ?? {
+      description: b.description,
+      total: 0,
+      used: 0,
+      resets: b.cycleEndDate,
+    };
+    g.total += 1;
+    if (b.isCompleted) g.used += 1;
+    groups.set(b.description, g);
+  }
+  return [...groups.values()];
+}
 
 function noteGroups(notes: NonNullable<ImportedCardSummary["notes"]>) {
   const groups = new Map<string, typeof notes>();
@@ -111,6 +133,7 @@ export function CardDetailDialog({
   onClose,
   onToggleSupplementary,
   onSaveSupplementaryFee,
+  onTrackBenefit,
 }: {
   imported?: ImportedCardSummary;
   walletCard?: WalletCard;
@@ -118,7 +141,9 @@ export function CardDetailDialog({
   onClose: () => void;
   onToggleSupplementary?: (next: boolean) => void;
   onSaveSupplementaryFee?: (fee: number) => void;
+  onTrackBenefit?: (input: TrackBenefitInput) => Promise<boolean>;
 }) {
+  const [trackSeed, setTrackSeed] = useState<TrackSeed | null>(null);
   const [feeDraft, setFeeDraft] = useState<string | null>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
@@ -262,18 +287,50 @@ export function CardDetailDialog({
           <>
             <h3>In your wallet</h3>
             <ul className="list">
-              {benefits.map((b) => (
-                <li key={b.id}>
-                  <span>{b.description}</span>
+              {benefits
+                .filter((b) => !isCountedBenefit(b))
+                .map((b) => (
+                  <li key={b.id}>
+                    <span>{b.description}</span>
+                    <span className="muted">
+                      {formatFee(b.usedAmount, currency)} of{" "}
+                      {formatFee(b.maxAmount, currency)} used · resets{" "}
+                      {b.cycleEndDate}
+                    </span>
+                  </li>
+                ))}
+              {countedGroups(benefits).map((g) => (
+                <li key={g.description}>
+                  <span>{g.description}</span>
                   <span className="muted">
-                    {formatFee(b.usedAmount, currency)} of{" "}
-                    {formatFee(b.maxAmount, currency)} used · resets{" "}
-                    {b.cycleEndDate}
+                    {g.used} of {g.total} used · resets {g.resets}
                   </span>
                 </li>
               ))}
             </ul>
           </>
+        )}
+
+        {walletCard && onTrackBenefit && (
+          <div className="trackbox">
+            {trackSeed ? (
+              <TrackBenefitForm
+                cardId={walletCard.id}
+                currency={currency}
+                seed={trackSeed}
+                onSubmit={onTrackBenefit}
+                onCancel={() => setTrackSeed(null)}
+              />
+            ) : (
+              <button
+                type="button"
+                className="btn"
+                onClick={() => setTrackSeed({ name: "" })}
+              >
+                Add a benefit to track
+              </button>
+            )}
+          </div>
         )}
 
         {imported && (
@@ -308,6 +365,21 @@ export function CardDetailDialog({
                   {notes.map((n) => (
                     <li key={n.id}>
                       <strong>{n.title}</strong>
+                      {walletCard && onTrackBenefit && (
+                        <button
+                          type="button"
+                          className="btn btn--ghost"
+                          aria-label={`Track ${n.title}`}
+                          onClick={() =>
+                            setTrackSeed({
+                              name: n.title,
+                              category: n.category,
+                            })
+                          }
+                        >
+                          Track this
+                        </button>
+                      )}
                       {n.description && (
                         <span className="muted">{n.description}</span>
                       )}

@@ -102,6 +102,7 @@ export interface WalletBenefit {
   remainingAmount: number;
   isCompleted: boolean;
   isNotUsable?: boolean;
+  occurrenceIndex?: number;
   cycleEndDate: string;
   daysUntilCycleEnd: number;
 }
@@ -247,6 +248,40 @@ export const updateWalletCard = (
 
 export type UsageAction = "add" | "complete" | "reset" | "not-usable";
 
+export type TrackFrequency = "WEEKLY" | "MONTHLY" | "QUARTERLY" | "YEARLY";
+
+export type TrackBenefitInput =
+  | {
+      cardId: string;
+      description: string;
+      kind: "visits";
+      count: number;
+      frequency: TrackFrequency;
+      category?: string;
+    }
+  | {
+      cardId: string;
+      description: string;
+      kind: "credit";
+      amount: number;
+      frequency: TrackFrequency;
+      category?: string;
+    };
+
+/** Starts tracking a perk on a wallet card: a number of uses per cycle, or a dollar credit. */
+export const trackBenefit = (input: TrackBenefitInput) =>
+  request<{ auditId: string; revision: number }>(
+    "/api/wallet/benefits/custom",
+    {
+      method: "POST",
+      body: JSON.stringify(input),
+    },
+  );
+
+/** Perks counted in uses rather than dollars have no amount. */
+export const isCountedBenefit = (benefit: WalletBenefit) =>
+  benefit.maxAmount === 0;
+
 /** Records progress on a benefit: add an amount, mark it fully used, reset it, or mark it not usable. */
 export const recordBenefitUsage = (
   benefitStatusId: string,
@@ -292,8 +327,7 @@ export const getVersion = () => request<{ version: string }>("/api/version");
 export const listImported = () =>
   request<{ cards: ImportedCardSummary[] }>("/api/imported");
 
-export const getWallet = () =>
-  request<Wallet>("/api/wallet?status=all");
+export const getWallet = () => request<Wallet>("/api/wallet?status=all");
 
 /** Returns the URL only when it is a plain https URL, otherwise null. */
 export function safeHttpsUrl(value: string | null | undefined): string | null {
